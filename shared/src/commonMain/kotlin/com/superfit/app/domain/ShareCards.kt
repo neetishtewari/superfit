@@ -188,7 +188,7 @@ object ShareCards {
             w.paceSecondsPerKm?.let { add(CardStat("PACE", pace(it), "/km")) }
             w.speedKmh?.let { add(CardStat("SPEED", Decimals.one(it), "km/h")) }
             w.avgHeartRate?.let { add(CardStat("AVG HEART RATE", "$it", "bpm")) }
-            w.exerciseKcal?.let { add(CardStat("BURNED", "${it.roundToInt()}", "kcal")) }
+            w.shownKcal?.let { add(CardStat("BURNED", "${it.roundToInt()}", "kcal")) }
         }
         return ShareCard.Activity(
             dateLine = dateAndTime(start),

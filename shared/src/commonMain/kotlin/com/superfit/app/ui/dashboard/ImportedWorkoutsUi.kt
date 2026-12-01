@@ -117,7 +117,7 @@ fun ImportedWorkoutRow(workout: WorkoutView, onHide: () -> Unit, showDay: Boolea
                 Text(text = "${workout.detailLine} · ${workout.sourceName}", fontSize = 12.sp, color = SuperfitTheme.colors.textSecondary)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                workout.exerciseKcal?.let {
+                workout.shownKcal?.let {
                     Text(
                         text = "${it.toInt()} kcal",
                         fontSize = 13.sp,

@@ -127,6 +127,12 @@ private val LightCard = CardPalette(
 
 private val LocalCardPalette = staticCompositionLocalOf { DarkCard }
 
+/**
+ * True inside the race bib, which has less room than the other styles: its band already names the
+ * workout, so the body leaves out its own heading and lays out tighter.
+ */
+private val LocalOnBib = staticCompositionLocalOf { false }
+
 private val CardBackground: Color @Composable get() = LocalCardPalette.current.background
 private val TileBackground: Color @Composable get() = LocalCardPalette.current.tile
 private val Divider: Color @Composable get() = LocalCardPalette.current.divider
@@ -308,7 +314,7 @@ private fun BibCardView(card: ShareCard, accent: Color, modifier: Modifier) {
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 repeat(2) {
@@ -326,7 +332,7 @@ private fun BibCardView(card: ShareCard, accent: Color, modifier: Modifier) {
                     .fillMaxWidth()
                     .padding(start = 18.dp, end = 18.dp, bottom = 12.dp)
             ) {
-                CardBody(card, deep)
+                CompositionLocalProvider(LocalOnBib provides true) { CardBody(card, deep) }
             }
         }
         CardFooter(showDivider = false, roasted = roasted(card))
@@ -426,7 +432,7 @@ private fun FitToSpace(modifier: Modifier, content: @Composable () -> Unit) {
     }
 }
 
-private const val MIN_FIT_SCALE = 0.7f
+private const val MIN_FIT_SCALE = 0.6f
 
 /** Room for the numbers on a photo card, between the header and the Superfit row. */
 private val PHOTO_STATS_MAX = 310.dp
@@ -650,21 +656,29 @@ private fun ValueWithUnit(value: String, unit: String?, valueSize: TextUnit, uni
 @Composable
 private fun ColumnScope.ActivityBody(card: ShareCard.Activity, accent: Color) {
     // With a coach line, roast or strength detail the card tightens up so everything fits the picture.
+    // The race bib has less room, so it tightens up as soon as anything is added.
+    val onBib = LocalOnBib.current
     val busy = card.shownCoach != null || card.shownRoast != null || card.strength != null ||
-        (momentOf(card) != null && card.shownJourney != null)
+        (momentOf(card) != null && card.shownJourney != null) ||
+        (onBib && (card.shownHeart != null || momentOf(card) != null || card.shownJourney != null))
     val big = if (busy) 72.sp else 92.sp
-    Spacer(Modifier.height(if (busy) 16.dp else 36.dp))
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            Modifier
-                .size(8.dp)
-                .clip(RoundedCornerShape(4.dp))
-                .background(accent)
-        )
-        Spacer(Modifier.width(8.dp))
-        Text(card.heading, color = TextSoft, fontSize = 12.sp, letterSpacing = 2.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    if (onBib) {
+        // The bib's band already names the workout.
+        Spacer(Modifier.height(if (busy) 4.dp else 20.dp))
+    } else {
+        Spacer(Modifier.height(if (busy) 16.dp else 36.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .size(8.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(accent)
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(card.heading, color = TextSoft, fontSize = 12.sp, letterSpacing = 2.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Spacer(Modifier.height(8.dp))
     }
-    Spacer(Modifier.height(8.dp))
     Row(verticalAlignment = Alignment.Bottom) {
         val shown = big * BigScale
         Text(card.bigValue, color = TextMain, fontSize = shown, fontWeight = if (BigFont != null) FontWeight.Black else FontWeight.ExtraBold, fontFamily = BigFont, lineHeight = shown, maxLines = 1)
@@ -674,6 +688,13 @@ private fun ColumnScope.ActivityBody(card: ShareCard.Activity, accent: Color) {
     card.subtitle?.let {
         Spacer(Modifier.height(10.dp))
         Text(it, color = TextMain, fontSize = 17.sp, lineHeight = 24.sp, maxLines = if (busy) 2 else 3, overflow = TextOverflow.Ellipsis)
+    }
+    // On a crowded bib the numbers go straight under the big one, so they're never the part that
+    // runs out of room.
+    val statsFirst = onBib && busy
+    if (statsFirst) {
+        Spacer(Modifier.height(12.dp))
+        ActivityStats(card, busy)
     }
     card.shownHeart?.let { heart ->
         Spacer(Modifier.height(if (busy) 14.dp else 22.dp))
@@ -689,6 +710,15 @@ private fun ColumnScope.ActivityBody(card: ShareCard.Activity, accent: Color) {
     }
     CardExtras(card, TextMain, TextSoft, TileBackground, compact = false)
     Spacer(Modifier.weight(1f))
+    if (!statsFirst) {
+        ActivityStats(card, busy)
+        Spacer(Modifier.height(6.dp))
+    }
+}
+
+/** The workout's numbers (time, heart rate, calories), two or three to a row. */
+@Composable
+private fun ActivityStats(card: ShareCard.Activity, busy: Boolean) {
     val perRow = if (busy) 3 else 2
     card.stats.chunked(perRow).forEach { row ->
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
@@ -702,7 +732,6 @@ private fun ColumnScope.ActivityBody(card: ShareCard.Activity, accent: Color) {
         }
         Spacer(Modifier.height(if (busy) 14.dp else 20.dp))
     }
-    Spacer(Modifier.height(6.dp))
 }
 
 @Composable
