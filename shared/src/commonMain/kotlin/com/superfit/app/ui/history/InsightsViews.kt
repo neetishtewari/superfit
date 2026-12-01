@@ -244,32 +244,39 @@ private fun CalorieSourcesCard(c: CalorieSources, days: Int) {
 @Composable
 private fun CalorieFoodRow(rank: Int, food: CalorieFood, max: Int, days: Int) {
     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        // Name and Treat badge share one weighted group, so the name uses all the room up to the
+        // calories and wraps to a second line instead of being cut off; calories stay right-aligned.
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("$rank", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = ThemeTextSecondary, modifier = Modifier.width(20.dp))
-            Text(
-                food.name,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-                color = ThemeTextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false)
-            )
-            if (food.isTreat) {
-                Spacer(Modifier.width(6.dp))
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "Treat",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = SolarAmber,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(ThemeAmberSoft)
-                        .padding(horizontal = 8.dp, vertical = 1.dp)
+                    food.name,
+                    fontSize = 15.sp,
+                    lineHeight = 19.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = ThemeTextPrimary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
                 )
+                if (food.isTreat) {
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        "Treat",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = SolarAmber,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(ThemeAmberSoft)
+                            .padding(horizontal = 8.dp, vertical = 1.dp)
+                    )
+                }
             }
-            Spacer(Modifier.weight(1f))
-            Text(InsightsEngine.kcal(food.kcal.toDouble()), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = ThemeTextPrimary)
+            Spacer(Modifier.width(12.dp))
+            Text(InsightsEngine.kcal(food.kcal.toDouble()), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = ThemeTextPrimary, maxLines = 1, softWrap = false)
         }
         val often = CalorieSourcesEngine.howOften(food.times, days)
         Text(
