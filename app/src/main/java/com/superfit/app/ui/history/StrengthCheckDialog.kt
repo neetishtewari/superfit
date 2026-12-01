@@ -51,13 +51,18 @@ fun StrengthCheckDialog(onDismiss: () -> Unit) {
                     rows.joinToString("\n\n") { r ->
                         val mins = Duration.between(r.start, r.end).toMinutes()
                         val reps = r.segments.sumOf { it.reps }
-                        val segs = if (r.segments.isEmpty()) "no sets shared" else
+                        val segs = if (r.segments.isEmpty()) {
+                            "no sets shared"
+                        } else {
                             "${r.segments.size} segments, $reps reps: " + r.segments.groupBy { it.type }
                                 .entries.joinToString { (t, list) -> "${StrengthCheck.segmentName(t)} x${list.size} (${list.sumOf { it.reps }} reps)" }
+                        }
                         val kcal = "total ${r.totalKcal?.toInt() ?: "-"} kcal (${r.totalRecords ?: "?"} rec), active ${r.activeKcal?.toInt() ?: "-"} kcal (${r.activeRecords ?: "?"} rec)"
                         val name = listOfNotNull(r.title, r.notes?.take(60)).joinToString(" / ").ifBlank { "no title" }
-                        ("${r.start.atZone(ZoneId.systemDefault()).format(fmt)} · type ${r.type} · ${mins} min · ${SourceAppNames.label(context, r.sourcePackage)}\n" +
-                            "$name\n$segs; laps ${r.laps}\n$kcal")
+                        (
+                            "${r.start.atZone(ZoneId.systemDefault()).format(fmt)} · type ${r.type} · $mins min · ${SourceAppNames.label(context, r.sourcePackage)}\n" +
+                                "$name\n$segs; laps ${r.laps}\n$kcal"
+                            )
                             .also { Log.i("StrengthCheck", "${r.sourcePackage} | " + it.replace('\n', ' ')) }
                     }
                 }

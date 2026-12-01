@@ -48,28 +48,30 @@ object StrengthCheck {
         val sessions = client.readRecords(
             ReadRecordsRequest(ExerciseSessionRecord::class, TimeRangeFilter.between(now.minus(Duration.ofDays(days)), now))
         ).records.filter { it.exerciseType !in cardio }.sortedByDescending { it.startTime }
-        Result.success(sessions.map { s ->
-            val range = TimeRangeFilter.between(s.startTime, s.endTime)
-            val origin = setOf(DataOrigin(s.metadata.dataOrigin.packageName))
-            Row(
-                start = s.startTime,
-                end = s.endTime,
-                type = s.exerciseType,
-                sourcePackage = s.metadata.dataOrigin.packageName,
-                title = s.title,
-                notes = s.notes,
-                segments = s.segments.map { Segment(it.startTime, it.endTime, it.segmentType, it.repetitions) },
-                laps = s.laps.size,
-                totalKcal = quietly {
-                    client.aggregate(AggregateRequest(setOf(TotalCaloriesBurnedRecord.ENERGY_TOTAL), range, origin))[TotalCaloriesBurnedRecord.ENERGY_TOTAL]?.inKilocalories
-                },
-                activeKcal = quietly {
-                    client.aggregate(AggregateRequest(setOf(ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL), range, origin))[ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL]?.inKilocalories
-                },
-                totalRecords = quietly { client.readRecords(ReadRecordsRequest(TotalCaloriesBurnedRecord::class, range, origin)).records.size },
-                activeRecords = quietly { client.readRecords(ReadRecordsRequest(ActiveCaloriesBurnedRecord::class, range, origin)).records.size }
-            )
-        })
+        Result.success(
+            sessions.map { s ->
+                val range = TimeRangeFilter.between(s.startTime, s.endTime)
+                val origin = setOf(DataOrigin(s.metadata.dataOrigin.packageName))
+                Row(
+                    start = s.startTime,
+                    end = s.endTime,
+                    type = s.exerciseType,
+                    sourcePackage = s.metadata.dataOrigin.packageName,
+                    title = s.title,
+                    notes = s.notes,
+                    segments = s.segments.map { Segment(it.startTime, it.endTime, it.segmentType, it.repetitions) },
+                    laps = s.laps.size,
+                    totalKcal = quietly {
+                        client.aggregate(AggregateRequest(setOf(TotalCaloriesBurnedRecord.ENERGY_TOTAL), range, origin))[TotalCaloriesBurnedRecord.ENERGY_TOTAL]?.inKilocalories
+                    },
+                    activeKcal = quietly {
+                        client.aggregate(AggregateRequest(setOf(ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL), range, origin))[ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL]?.inKilocalories
+                    },
+                    totalRecords = quietly { client.readRecords(ReadRecordsRequest(TotalCaloriesBurnedRecord::class, range, origin)).records.size },
+                    activeRecords = quietly { client.readRecords(ReadRecordsRequest(ActiveCaloriesBurnedRecord::class, range, origin)).records.size }
+                )
+            }
+        )
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
