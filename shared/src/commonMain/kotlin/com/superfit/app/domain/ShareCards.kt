@@ -188,7 +188,8 @@ object ShareCards {
             w.paceSecondsPerKm?.let { add(CardStat("PACE", pace(it), "/km")) }
             w.speedKmh?.let { add(CardStat("SPEED", Decimals.one(it), "km/h")) }
             w.avgHeartRate?.let { add(CardStat("AVG HEART RATE", "$it", "bpm")) }
-            w.shownKcal?.let { add(CardStat("BURNED", "${it.roundToInt()}", "kcal")) }
+            // Whole calories cut down, as the watch apps show them (376.6 is 376 in Samsung Health).
+            w.shownKcal?.let { add(CardStat("BURNED", "${it.toInt()}", "kcal")) }
         }
         return ShareCard.Activity(
             dateLine = dateAndTime(start),

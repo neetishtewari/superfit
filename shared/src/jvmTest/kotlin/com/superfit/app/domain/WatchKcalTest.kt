@@ -28,6 +28,12 @@ class WatchKcalTest {
     }
 
     @Test
+    fun cutsDownLikeTheWatchApp() {
+        val card = ShareCards.activity(view.copy(shownKcal = 376.6))
+        assertEquals("376", card.stats.first { it.label == "BURNED" }.value)
+    }
+
+    @Test
     fun foodBudgetStillAddsOnlyThePartAboveRestingBurn() {
         assertEquals(328, view.exerciseKcal!!.roundToInt())
     }
