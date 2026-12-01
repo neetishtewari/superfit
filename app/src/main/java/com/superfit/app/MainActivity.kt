@@ -66,7 +66,8 @@ class MainActivity : ComponentActivity() {
                 val shareHost = remember { com.superfit.app.ui.share.AndroidShareCardHost(this@MainActivity) }
                 CompositionLocalProvider(
                     LocalVoiceTyping provides { prompt, onText -> androidVoiceTyping(prompt, onText) },
-                    com.superfit.app.ui.share.LocalShareCardHost provides shareHost
+                    com.superfit.app.ui.share.LocalShareCardHost provides shareHost,
+                    com.superfit.app.ui.strength.LocalStrengthSets provides remember { com.superfit.app.ui.strength.StrengthSetsService(repository.log) }
                 ) {
                     Surface(
                         modifier = Modifier.fillMaxSize(),

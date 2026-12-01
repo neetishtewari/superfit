@@ -122,6 +122,20 @@ data class ImportedWorkoutEntity(
     val detailsRead: Boolean = false
 )
 
+/**
+ * Sets, reps and weights the person added to a workout from their watch (whose app doesn't share
+ * them). One row per workout, found by the workout's start time; the exercises are JSON
+ * (StrengthLog.encode). Backed up under users/{uid}/strength/{cloudId}.
+ */
+@Entity(tableName = "strength_logs", indices = [Index(value = ["workoutStart"])])
+data class StrengthLogEntity(
+    @PrimaryKey val cloudId: String = CloudIds.newId(),
+    val workoutStart: Long, // epoch millis, the watch workout's start
+    val workoutEnd: Long,
+    val exercises: String,
+    val updatedAt: Long
+)
+
 data class PredictedFood(
     val foodText: String,
     val calories: Double,

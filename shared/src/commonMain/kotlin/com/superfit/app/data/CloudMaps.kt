@@ -161,3 +161,18 @@ fun Map<String, Any>.toHabitEntry(): HabitEntryEntity = HabitEntryEntity(
     stepsCompleted = this["stepsCompleted"] as? Boolean ?: false,
     sleepCompleted = this["sleepCompleted"] as? Boolean ?: false
 )
+
+fun StrengthLogEntity.toMap(): Map<String, Any> = mapOf(
+    "workoutStart" to workoutStart,
+    "workoutEnd" to workoutEnd,
+    "exercises" to exercises,
+    "updatedAt" to updatedAt
+)
+
+fun Map<String, Any>.toStrengthLog(cloudId: String): StrengthLogEntity = StrengthLogEntity(
+    cloudId = cloudId,
+    workoutStart = (this["workoutStart"] as? Number)?.toLong() ?: 0L,
+    workoutEnd = (this["workoutEnd"] as? Number)?.toLong() ?: 0L,
+    exercises = this["exercises"] as? String ?: "[]",
+    updatedAt = (this["updatedAt"] as? Number)?.toLong() ?: 0L
+)
