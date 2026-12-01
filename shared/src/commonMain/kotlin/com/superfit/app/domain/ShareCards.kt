@@ -223,6 +223,17 @@ object ShareCards {
         return card.copy(strength = detail, heading = "STRENGTH", bigValue = big, bigUnit = unit, stats = stats, subtitle = subtitle)
     }
 
+    /**
+     * A watch workout with sets added: leads with its reps, keeps the watch's time, heart rate and
+     * calories, adds the sets, and lists the exercises with the body areas and the week.
+     */
+    fun withSets(card: ShareCard.Activity, exercises: List<LoggedExercise>, detail: StrengthCardDetail): ShareCard.Activity {
+        val reps = StrengthLog.totalReps(exercises).takeIf { it > 0 } ?: return card
+        val time = card.workout?.let { CardStat("TIME", "${it.minutes}", "min") }
+        val stats = listOfNotNull(time, CardStat("SETS", "${StrengthLog.totalSets(exercises)}")) + card.stats.filter { it.label != "TIME" }
+        return card.copy(strength = detail, heading = "STRENGTH", bigValue = "$reps", bigUnit = "reps", stats = stats, subtitle = null)
+    }
+
     /** Adds the heart-rate line (and its peak, next to the average) and the stand-out line. */
     fun withDetails(card: ShareCard.Activity, heart: HeartLine?, moment: String?): ShareCard.Activity {
         val stats = if (heart == null || card.stats.any { it.label == "PEAK" }) {

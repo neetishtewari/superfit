@@ -689,9 +689,9 @@ private fun ColumnScope.ActivityBody(card: ShareCard.Activity, accent: Color) {
         Spacer(Modifier.height(10.dp))
         Text(it, color = TextMain, fontSize = 17.sp, lineHeight = 24.sp, maxLines = if (busy) 2 else 3, overflow = TextOverflow.Ellipsis)
     }
-    // On a crowded bib the numbers go straight under the big one, so they're never the part that
-    // runs out of room.
-    val statsFirst = onBib && busy
+    // On a crowded bib, and on any strength card (its exercises, areas and week take room), the
+    // numbers go straight under the big one, so they're never the part that runs out of room.
+    val statsFirst = busy && (onBib || card.strength != null)
     if (statsFirst) {
         Spacer(Modifier.height(12.dp))
         ActivityStats(card, busy)

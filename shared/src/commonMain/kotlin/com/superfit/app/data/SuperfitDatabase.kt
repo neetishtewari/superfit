@@ -22,9 +22,10 @@ import androidx.room.RoomDatabaseConstructor
         WeightEntryEntity::class,
         StreakStateEntity::class,
         HabitEntryEntity::class,
-        ImportedWorkoutEntity::class
+        ImportedWorkoutEntity::class,
+        StrengthLogEntity::class
     ],
-    version = 10,
+    version = 11,
     exportSchema = true
 )
 @ConstructedBy(SuperfitDatabaseConstructor::class)
@@ -38,6 +39,7 @@ abstract class SuperfitDatabase : RoomDatabase() {
     abstract fun streakDao(): StreakDao
     abstract fun habitDao(): HabitDao
     abstract fun importedWorkoutDao(): ImportedWorkoutDao
+    abstract fun strengthLogDao(): StrengthLogDao
 
     // Each app adds its own opening code to this (Android: SuperfitDatabase.getDatabase).
     companion object

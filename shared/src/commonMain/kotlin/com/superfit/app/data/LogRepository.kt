@@ -1,7 +1,9 @@
 package com.superfit.app.data
 
 import com.superfit.app.domain.FoodPredictor
+import com.superfit.app.domain.LoggedExercise
 import com.superfit.app.domain.MealSuggester
+import com.superfit.app.domain.StrengthLog
 import com.superfit.app.domain.withCurrentAge
 import kotlin.time.ExperimentalTime
 import kotlin.time.Instant
@@ -161,6 +163,42 @@ class LogRepository(
     }
 
     suspend fun getAllWorkoutEntries(): List<WorkoutEntryEntity> = db.workoutDao().getAllEntries()
+
+    // --- Sets, reps and weights added to watch workouts ---
+
+    val strengthLogsFlow: Flow<List<StrengthLogEntity>> get() = db.strengthLogDao().getAllFlow()
+
+    suspend fun getStrengthLogs(): List<StrengthLogEntity> = db.strengthLogDao().getAll()
+
+    /**
+     * Saves the sets for the watch workout that started at [workoutStart], replacing any saved
+     * before (keeping its backup name). Saving no exercises removes them.
+     */
+    suspend fun saveStrengthLog(workoutStart: Long, workoutEnd: Long, exercises: List<LoggedExercise>, now: Long = Now.millis()) {
+        val existing = db.strengthLogDao().getAll().filter { it.workoutStart == workoutStart }
+        val kept = StrengthLog.cleaned(exercises)
+        if (kept.isEmpty()) {
+            existing.forEach {
+                db.strengthLogDao().delete(it.cloudId)
+                backup.deleteStrengthLog(it.cloudId)
+            }
+            return
+        }
+        val log = StrengthLogEntity(
+            cloudId = existing.firstOrNull()?.cloudId ?: CloudIds.newId(),
+            workoutStart = workoutStart,
+            workoutEnd = workoutEnd,
+            exercises = StrengthLog.encode(kept),
+            updatedAt = now
+        )
+        db.strengthLogDao().upsert(log)
+        backup.uploadStrengthLog(log)
+        // Two phones may each have added sets to the same workout before syncing: keep one.
+        existing.drop(1).forEach {
+            db.strengthLogDao().delete(it.cloudId)
+            backup.deleteStrengthLog(it.cloudId)
+        }
+    }
 
     // --- Weigh-ins ---
 
