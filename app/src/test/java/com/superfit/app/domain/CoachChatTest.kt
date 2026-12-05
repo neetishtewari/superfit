@@ -5,6 +5,7 @@ import java.time.ZoneOffset
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.toKotlinLocalDate
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -98,6 +99,30 @@ class CoachChatTest {
         val none = CoachChat.parseReply("Walk 30 minutes today.")
         assertEquals("Walk 30 minutes today.", none.text)
         assertNull(none.mealToLog)
+    }
+
+    @Test
+    fun offTopicReplyIsMarkedAndNeverOffersAMeal() {
+        val reply = CoachChat.parseReply("OFF_TOPIC\nThat one's outside my lane. I'm your food and fitness coach, so ask me about your meals or workouts.\nLOG: 150g grilled chicken")
+        assertTrue(reply.offTopic)
+        assertEquals("That one's outside my lane. I'm your food and fitness coach, so ask me about your meals or workouts.", reply.text)
+        assertNull(reply.mealToLog)
+
+        val bold = CoachChat.parseReply("**OFF_TOPIC**\nNot my area.")
+        assertTrue(bold.offTopic)
+        assertEquals("Not my area.", bold.text)
+
+        val normal = CoachChat.parseReply("Add paneer to dinner.\nLOG: 1 bowl paneer")
+        assertFalse(normal.offTopic)
+        assertEquals("1 bowl paneer", normal.mealToLog)
+    }
+
+    @Test
+    fun offTopicFlagSurvivesSaving() {
+        val entry = ChatEntry(id = 5, fromUser = false, text = "Not my area.", time = 5, offTopic = true)
+        val back = CoachChat.decode(CoachChat.encode(listOf(entry))).single()
+        assertTrue(back.offTopic)
+        assertFalse(CoachChat.decode(CoachChat.encode(listOf(entry.copy(offTopic = false)))).single().offTopic)
     }
 
     @Test
