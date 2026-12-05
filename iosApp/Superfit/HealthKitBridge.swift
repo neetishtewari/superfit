@@ -179,10 +179,15 @@ final class HealthKitBridge: NSObject, IosHealth {
 
     private static func describe(_ workout: HKWorkout, distanceTypes: [HKQuantityType]) -> IosWorkout {
         let source = workout.sourceRevision.source
+        // Apps that save a finished workout in one go (Strava, many others) give only its totals
+        // and its duration, with no samples behind it, so statistics(for:) is empty for them and
+        // the end can equal the start. Fall back to the workout's own totals and duration.
         let distance = distanceTypes.lazy
             .compactMap { workout.statistics(for: $0)?.sumQuantity()?.doubleValue(for: .meter()) }
-            .first { $0 > 0 } ?? 0
-        let active = workout.statistics(for: HKQuantityType(.activeEnergyBurned))?.sumQuantity()?.doubleValue(for: .kilocalorie()) ?? 0
+            .first { $0 > 0 } ?? workout.totalDistance?.doubleValue(for: .meter()) ?? 0
+        let activeFromSamples = workout.statistics(for: HKQuantityType(.activeEnergyBurned))?.sumQuantity()?.doubleValue(for: .kilocalorie()) ?? 0
+        let active = activeFromSamples > 0 ? activeFromSamples : workout.totalEnergyBurned?.doubleValue(for: .kilocalorie()) ?? 0
+        let end = max(workout.endDate, workout.startDate.addingTimeInterval(workout.duration))
         let heartRate = workout.statistics(for: HKQuantityType(.heartRate))?.averageQuantity()?
             .doubleValue(for: HKUnit.count().unitDivided(by: .minute())) ?? 0
         let indoorFlag = (workout.metadata?[HKMetadataKeyIndoorWorkout] as? NSNumber)?.boolValue ?? false
@@ -195,7 +200,7 @@ final class HealthKitBridge: NSObject, IosHealth {
             appleType: Int64(workout.workoutActivityType.rawValue),
             indoor: indoorFlag || pool,
             startMs: Int64(workout.startDate.timeIntervalSince1970 * 1000),
-            endMs: Int64(workout.endDate.timeIntervalSince1970 * 1000),
+            endMs: Int64(end.timeIntervalSince1970 * 1000),
             distanceMeters: distance,
             activeKcal: active,
             avgHeartRate: heartRate
