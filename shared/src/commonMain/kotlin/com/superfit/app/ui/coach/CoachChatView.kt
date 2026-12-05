@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -233,7 +234,7 @@ fun CoachChatView(
                             is ChatRow.Message -> ChatMessageRow(
                                 entry = row.entry,
                                 notes = notes,
-                                showTellMeMore = row.isLast && !row.entry.fromUser && !row.entry.isError && !loading,
+                                showTellMeMore = row.isLast && !row.entry.fromUser && !row.entry.isError && !row.entry.offTopic && !loading,
                                 onUndo = { onUndo(row.entry.id) },
                                 onLogMeal = { onLogMeal(row.entry.id) },
                                 onTellMeMore = { onSend(CoachChat.TELL_ME_MORE, "chip") },
@@ -351,12 +352,15 @@ private fun CoachBubble(text: String, isError: Boolean = false) {
             .background(if (isError) ThemeAmberSoft else ThemeCoachSoft)
             .padding(horizontal = 14.dp, vertical = 10.dp)
     ) {
-        Text(
-            text = if (isError) AnnotatedString(text) else chatMarkdown(text),
-            color = ThemeTextPrimary,
-            fontSize = 14.sp,
-            lineHeight = 20.sp
-        )
+        // Press and hold to select and copy part of an answer.
+        SelectionContainer {
+            Text(
+                text = if (isError) AnnotatedString(text) else chatMarkdown(text),
+                color = ThemeTextPrimary,
+                fontSize = 14.sp,
+                lineHeight = 20.sp
+            )
+        }
     }
 }
 
@@ -385,7 +389,9 @@ private fun ChatMessageRow(
                         Text(text = "Spoken", color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
-                Text(text = entry.text, color = Color.White, fontSize = 14.sp, lineHeight = 20.sp)
+                SelectionContainer {
+                    Text(text = entry.text, color = Color.White, fontSize = 14.sp, lineHeight = 20.sp)
+                }
             }
         }
         return
