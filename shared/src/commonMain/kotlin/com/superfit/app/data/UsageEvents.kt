@@ -74,8 +74,10 @@ object UsageEvents {
     fun coachNoteSaved(byUser: Boolean) = log("coach_note_saved", "by" to if (byUser) "user" else "coach")
     fun coachNoteRemoved(how: String) = log("coach_note_removed", "how" to how)
     fun coachMealLogged() = log("coach_meal_logged")
+
     /** The coach turned a question down as outside food, fitness and health. */
     fun coachOffTopic() = log("coach_off_topic")
+
     fun coachStyleChanged(style: String) = log("coach_style_changed", "style" to style)
     fun stepGoalChanged(direction: String, mode: String) = log("step_goal_changed", "direction" to direction, "mode" to mode)
 
