@@ -24,9 +24,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Share
@@ -47,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -76,6 +80,7 @@ import com.superfit.app.ui.dashboard.HyperVioletAccent
 import com.superfit.app.ui.dashboard.NeonGreen
 import com.superfit.app.ui.dashboard.chatMarkdown
 import kotlin.time.ExperimentalTime
+import kotlinx.coroutines.delay
 import kotlin.time.Instant
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
@@ -351,11 +356,52 @@ private fun CoachBubble(text: String, isError: Boolean = false) {
             .background(if (isError) ThemeAmberSoft else ThemeCoachSoft)
             .padding(horizontal = 14.dp, vertical = 10.dp)
     ) {
+        // Press and hold to select and copy part of an answer.
+        SelectionContainer {
+            Text(
+                text = if (isError) AnnotatedString(text) else chatMarkdown(text),
+                color = ThemeTextPrimary,
+                fontSize = 14.sp,
+                lineHeight = 20.sp
+            )
+        }
+    }
+}
+
+/** Copies the whole coach answer (without the markdown symbols) and says "Copied" for a moment. */
+@Suppress("DEPRECATION")
+@Composable
+private fun CopyAnswerChip(text: String) {
+    val clipboard = LocalClipboardManager.current
+    var copied by remember { mutableStateOf(false) }
+    LaunchedEffect(copied) {
+        if (copied) {
+            delay(2000)
+            copied = false
+        }
+    }
+    Row(
+        modifier = Modifier
+            .clip(CircleShape)
+            .clickable {
+                clipboard.setText(AnnotatedString(chatMarkdown(text).text))
+                copied = true
+            }
+            .padding(horizontal = 6.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Icon(
+            imageVector = if (copied) Icons.Default.Check else Icons.Default.ContentCopy,
+            contentDescription = null,
+            tint = if (copied) NeonGreen else ThemeTextSecondary,
+            modifier = Modifier.size(14.dp)
+        )
         Text(
-            text = if (isError) AnnotatedString(text) else chatMarkdown(text),
-            color = ThemeTextPrimary,
-            fontSize = 14.sp,
-            lineHeight = 20.sp
+            text = if (copied) "Copied" else "Copy",
+            color = if (copied) NeonGreen else ThemeTextSecondary,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold
         )
     }
 }
@@ -385,7 +431,9 @@ private fun ChatMessageRow(
                         Text(text = "Spoken", color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
-                Text(text = entry.text, color = Color.White, fontSize = 14.sp, lineHeight = 20.sp)
+                SelectionContainer {
+                    Text(text = entry.text, color = Color.White, fontSize = 14.sp, lineHeight = 20.sp)
+                }
             }
         }
         return
@@ -397,6 +445,7 @@ private fun ChatMessageRow(
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         CoachBubble(text = entry.text, isError = entry.isError)
+        if (!entry.isError) CopyAnswerChip(entry.text)
 
         val remembered = entry.rememberedIds.mapNotNull { id -> notes.firstOrNull { it.id == id }?.text }
         if (remembered.isNotEmpty() || entry.forgotten.isNotEmpty()) {
