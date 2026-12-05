@@ -9,4 +9,10 @@ class CoachChatContextRulesTest {
     fun chatRulesKeepTheShortWordLimit() {
         assertTrue(CoachChatContext.RULES.contains("at most 16 words"))
     }
+
+    @Test
+    fun chatRulesTurnDownOffTopicQuestionsButLeanToAnswering() {
+        assertTrue(CoachChatContext.RULES.contains("reply with the line OFF_TOPIC on its own first"))
+        assertTrue(CoachChatContext.RULES.contains("When you're unsure whether it's on topic, treat it as on topic and answer."))
+    }
 }

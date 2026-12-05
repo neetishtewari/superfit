@@ -233,7 +233,7 @@ fun CoachChatView(
                             is ChatRow.Message -> ChatMessageRow(
                                 entry = row.entry,
                                 notes = notes,
-                                showTellMeMore = row.isLast && !row.entry.fromUser && !row.entry.isError && !loading,
+                                showTellMeMore = row.isLast && !row.entry.fromUser && !row.entry.isError && !row.entry.offTopic && !loading,
                                 onUndo = { onUndo(row.entry.id) },
                                 onLogMeal = { onLogMeal(row.entry.id) },
                                 onTellMeMore = { onSend(CoachChat.TELL_ME_MORE, "chip") },

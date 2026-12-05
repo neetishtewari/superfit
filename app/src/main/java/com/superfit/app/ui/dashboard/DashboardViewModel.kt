@@ -285,11 +285,12 @@ class DashboardViewModel(
                     fromUser = false,
                     text = reply.text.ifBlank { raw.trim() },
                     time = System.currentTimeMillis(),
-                    mealToLog = reply.mealToLog
+                    mealToLog = reply.mealToLog,
+                    offTopic = reply.offTopic
                 )
                 _chatMessages.value = _chatMessages.value + coachEntry
                 persistChat()
-                rememberFrom(question, coachEntry)
+                if (reply.offTopic) UsageEvents.coachOffTopic() else rememberFrom(question, coachEntry)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
