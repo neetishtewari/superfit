@@ -1,0 +1,103 @@
+# In-app feedback: design
+
+Status: DRAFT, awaiting Neetish's approval (2026-12-05). No code yet.
+
+## Why
+Today feedback only comes from friends. Neetish wants any Superfit user (Android and iPhone)
+to be able to send feedback from inside the app, and wants it to reach them in a sensible way:
+one place, with enough context to act on, and easy to reply to.
+
+## Goals
+- Anyone can send feedback in under a minute, by typing or speaking, from an obvious place.
+- Each message reaches Neetish quickly (email to the support inbox) and is also kept in one list.
+- Each message carries the context needed to act: app version, phone, OS, language, platform,
+  and an optional screenshot the person chose.
+- Neetish can reply by email when the person allowed it.
+- Same feature on Android and iPhone (shared Compose code).
+
+## Non-goals (v1)
+- In-app replies or a chat with Neetish.
+- Public idea board or voting.
+- AI sorting or summaries (possible later: a weekly digest).
+- Asking for a Play/App Store rating based on whether someone is happy (Play's in-app review
+  rules forbid asking opinion questions before the rating sheet; the existing ReviewPrompt stays as is).
+
+## Anti-goals
+- Collecting anything the person didn't see before pressing Send.
+- Nagging: no repeated prompts.
+- Losing a message because the email step failed.
+
+## Approaches considered
+1. **In-app form -> saved in Firestore -> instant email to ntlabssupport@gmail.com (RECOMMENDED).**
+   Low friction for users, nothing lost (Firestore keeps every message), Neetish gets an email per
+   message with screenshot attached and Reply-To set to the user. Cost: one small Cloud Function
+   and a one-time Gmail "app password" set up by Neetish.
+2. **Button that opens the phone's email app, pre-filled.** No backend at all, but many people drop
+   off (no mail app set up, or they don't want to show their personal address), device details are
+   just pasted text, and nothing is kept in one place.
+3. **In-app form -> Firestore only.** No email set-up, but Neetish has to remember to look in the
+   Firebase console (or wait for a digest), so messages go stale.
+
+## Design (approach 1)
+
+### Where it lives
+- Settings: new group "Help & feedback" above the account buttons, with "Send feedback"
+  ("Report a problem or share an idea") and the support email shown as text.
+- Coach tab: when the AI coach declines an off-topic question that is really about the app
+  (bugs, feature requests), it adds a "Send feedback" chip that opens the same form. (Builder call:
+  only if cheap; otherwise Settings only.)
+- One gentle, one-time Today card after the person has used the app on 10 different days:
+  "How is Superfit working for you? Tell Neetish." with "Send feedback" and "Not now". Never on the
+  same day as the Play rating sheet; gone for good after either button.
+
+### The form (bottom sheet)
+- Title "Send feedback".
+- Pills: "Something's not working" / "Idea" / "Other" (default none selected; optional).
+- Big text box (SuperfitField) with the shared MicButton, up to 3,000 characters.
+- "Add a screenshot" (pick one image from the gallery; shrunk to max 1280 px, JPEG ~70%, under 600 KB).
+  Thumbnail with a remove (x) button.
+- Switch "Neetish can email me back" with the signed-in email shown; on by default when the account
+  has an email. Anonymous accounts get an optional "Your email (optional)" field instead.
+- Small line: "Also sends: app version, phone model, Android/iOS version, language." (tap to see values).
+- Send button disabled until there is text. After sending: "Thanks! Neetish reads every message."
+- Offline: Firestore's offline queue sends it later; the confirmation still shows.
+- Analytics: event `feedback_sent` with kind only (no text).
+
+### Storage
+- Firestore top-level collection `feedback/{autoId}`:
+  uid, kind, text, email (only if allowed), appVersion, versionCode, platform, osVersion, deviceModel,
+  locale, coachStyle, createdAt (server time), screenshot (bytes, optional), status "new".
+- Rules: signed-in users may create a doc only with their own uid, text 1..3000 chars, screenshot
+  under 700 KB, only the listed fields. Users may delete their own docs; nobody may read through the app.
+- Delete account also deletes that person's feedback docs.
+- No new Firebase product (no Cloud Storage); screenshot rides inside the doc.
+
+### Getting it to Neetish
+- Cloud Function (2nd gen, Node, region near Firestore) `onFeedbackCreated` sends one email:
+  To ntlabssupport@gmail.com, Subject "Superfit feedback: Idea · 1.0.64 · Android",
+  body with the message and the details, screenshot attached, Reply-To = the person's email when allowed.
+- Sent through Gmail SMTP using an app password stored as a Firebase secret (GMAIL_APP_PASSWORD).
+- If sending fails, the doc gets status "email_failed" and stays in Firestore; the function retries.
+- Neetish can always see every message in Firebase console > Firestore > feedback.
+
+### Privacy and store forms (action for Neetish at release)
+- Google Play Data safety: feedback text is "User-generated content" (already declared); add
+  "Photos" (optional, user-provided) for screenshots; email address is "Personal info > Email"
+  if not already declared. Purpose: App functionality / Customer support. Not shared.
+- Apple App Privacy: add Email address, Other user content, Photos, purpose "App functionality".
+- Privacy policy (public/): one paragraph on feedback.
+- No new phone permissions (photo picker needs none on Android 13+ or iOS).
+
+### Abuse and cost
+- Text and image caps in rules; App Check already on AI Logic, not on Firestore (unchanged).
+- Cost: a few emails a day; well inside free tiers.
+
+## One-time set-up by Neetish
+1. On the ntlabssupport Google account: turn on 2-Step Verification, create an app password
+   ("Superfit feedback").
+2. Paste it once when the Mac session runs `firebase functions:secrets:set GMAIL_APP_PASSWORD`
+   (never in chat).
+3. Mac session deploys rules + function (`firebase deploy --only firestore:rules,functions`).
+
+## Left to the builder
+- Exact copy polish, sheet layout details, function region, retry policy, test coverage.
