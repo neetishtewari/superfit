@@ -43,9 +43,8 @@ one place, with enough context to act on, and easy to reply to.
 ### Where it lives
 - Settings: new group "Help & feedback" above the account buttons, with "Send feedback"
   ("Report a problem or share an idea") and the support email shown as text.
-- Coach tab: when the AI coach declines an off-topic question that is really about the app
-  (bugs, feature requests), it adds a "Send feedback" chip that opens the same form. (Builder call:
-  only if cheap; otherwise Settings only.)
+- Later, not v1: a "Send feedback" chip when the AI coach gets an app question (left out now so it
+  doesn't clash with the coach changes in 1.0.63).
 - One gentle, one-time Today card after the person has used the app on 10 different days:
   "How is Superfit working for you? Tell Neetish." with "Send feedback" and "Not now". Never on the
   same day as the Play rating sheet; gone for good after either button.
