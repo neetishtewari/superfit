@@ -434,8 +434,16 @@ class DashboardViewModel(
     fun checkPermissions() {
         viewModelScope.launch {
             val client = repository.healthConnectManager.healthConnectClient
-            val granted = client?.permissionController?.getGrantedPermissions() ?: emptySet()
-            val hasAll = repository.healthConnectManager.hasAllPermissions()
+            // One ask, not two: Health Connect limits how often an app may ask, and over the limit
+            // it refuses with a RemoteException (seen on Xiaomi phones on Android 13, which then
+            // closed the app on every open). Then keep what we last knew and ask again next time.
+            val granted = try {
+                client?.permissionController?.getGrantedPermissions() ?: emptySet()
+            } catch (e: android.os.RemoteException) {
+                android.util.Log.w("DashboardViewModel", "Health Connect refused the permissions check", e)
+                return@launch
+            }
+            val hasAll = client != null && granted.containsAll(repository.healthConnectManager.permissions)
             _hasHealthConnectPermissions.value = hasAll
             _grantedPermissions.value = granted
             _workoutPermissionMissing.value = client != null && repository.healthConnectManager.isAvailable() &&
