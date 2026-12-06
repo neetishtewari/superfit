@@ -87,12 +87,14 @@ class CloudBackupRestoreTest {
         // Another phone on the account logged a meal and has an older weight in its profile.
         store.docs["users/u1"] = profile.copy(weightKg = 90.0).toMap()
         backup.uploadNutrition(meal("m2", 2_000L))
+        backup.uploadStrengthLog(StrengthLogEntity("s1", workoutStart = 5_000L, workoutEnd = 9_000L, exercises = "[]", updatedAt = 9_000L))
 
         backup.syncEntriesDown()
 
         assertEquals(setOf("m1", "m2"), db.nutritionDao().getAllEntries().map { it.cloudId }.toSet())
         assertEquals(72.0, db.profileDao().getProfile()?.weightKg)
-        assertEquals(setOf("nutrition", "workouts", "weights"), store.listed.toSet())
+        assertEquals(setOf("nutrition", "workouts", "weights", "strength"), store.listed.toSet())
+        assertEquals(listOf(5_000L), db.strengthLogDao().getAll().map { it.workoutStart })
     }
 
     @Test

@@ -86,7 +86,7 @@ class SuperfitDatabaseMigrationTest {
         try {
             // Opening the database runs the migrations and Room's schema validation.
             val db = database.openHelper.writableDatabase
-            assertEquals(10, db.version)
+            assertEquals(11, db.version)
 
             db.query("SELECT weightKg, startingWeightKg, fitnessLevel FROM user_profile WHERE id = 0").use { cursor ->
                 assertEquals(1, cursor.count)
@@ -122,6 +122,11 @@ class SuperfitDatabaseMigrationTest {
             }
             // Workouts from other apps start empty; the first Health Connect import fills them in.
             db.query("SELECT COUNT(*) FROM imported_workouts").use { cursor ->
+                cursor.moveToFirst()
+                assertEquals(0, cursor.getInt(0))
+            }
+            // Sets added to watch workouts start empty.
+            db.query("SELECT COUNT(*) FROM strength_logs").use { cursor ->
                 cursor.moveToFirst()
                 assertEquals(0, cursor.getInt(0))
             }

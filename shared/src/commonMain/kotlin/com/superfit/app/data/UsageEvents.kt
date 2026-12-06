@@ -18,6 +18,9 @@ object UsageEvents {
 
     private fun log(event: String, vararg params: Pair<String, String>) = report(event, mapOf(*params))
 
+    /** Sets added to a watch workout ([how]: typed, voice, repeat, picked). No numbers are sent. */
+    fun strengthSetsSaved(how: String) = log("strength_sets_saved", "how" to how)
+
     /** A meal item swapped for a different food, by picking a choice or typing/saying a name. */
     fun mealItemChanged(typed: Boolean) = log("meal_item_changed", "how" to if (typed) "typed" else "choice")
 

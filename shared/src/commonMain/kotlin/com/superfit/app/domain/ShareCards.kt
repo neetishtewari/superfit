@@ -188,7 +188,8 @@ object ShareCards {
             w.paceSecondsPerKm?.let { add(CardStat("PACE", pace(it), "/km")) }
             w.speedKmh?.let { add(CardStat("SPEED", Decimals.one(it), "km/h")) }
             w.avgHeartRate?.let { add(CardStat("AVG HEART RATE", "$it", "bpm")) }
-            w.exerciseKcal?.let { add(CardStat("BURNED", "${it.roundToInt()}", "kcal")) }
+            // Whole calories cut down, as the watch apps show them (376.6 is 376 in Samsung Health).
+            w.shownKcal?.let { add(CardStat("BURNED", "${it.toInt()}", "kcal")) }
         }
         return ShareCard.Activity(
             dateLine = dateAndTime(start),
@@ -220,6 +221,17 @@ object ShareCards {
         // The exercise list replaces the words they said when it could be read from them.
         val subtitle = if (detail.exercises.isNotEmpty()) null else card.subtitle
         return card.copy(strength = detail, heading = "STRENGTH", bigValue = big, bigUnit = unit, stats = stats, subtitle = subtitle)
+    }
+
+    /**
+     * A watch workout with sets added: leads with its reps, keeps the watch's time, heart rate and
+     * calories, adds the sets, and lists the exercises with the body areas and the week.
+     */
+    fun withSets(card: ShareCard.Activity, exercises: List<LoggedExercise>, detail: StrengthCardDetail): ShareCard.Activity {
+        val reps = StrengthLog.totalReps(exercises).takeIf { it > 0 } ?: return card
+        val time = card.workout?.let { CardStat("TIME", "${it.minutes}", "min") }
+        val stats = listOfNotNull(time, CardStat("SETS", "${StrengthLog.totalSets(exercises)}")) + card.stats.filter { it.label != "TIME" }
+        return card.copy(strength = detail, heading = "STRENGTH", bigValue = "$reps", bigUnit = "reps", stats = stats, subtitle = null)
     }
 
     /** Adds the heart-rate line (and its peak, next to the average) and the stand-out line. */
