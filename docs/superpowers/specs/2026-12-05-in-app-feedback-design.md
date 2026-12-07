@@ -1,6 +1,10 @@
 # In-app feedback: design
 
-Status: DRAFT, awaiting Neetish's approval (2026-12-05). No code yet.
+Status: approach 1 chosen by Neetish 2026-12-07 with changes below; awaiting final go. No code yet.
+
+Neetish 2026-12-07: feedback from inside the app (approach 1); never show Neetish's name in the app;
+combine with rating: one option "How is Superfit working for you?" with "Rate us on Play Store/App Store"
+and "Share feedback with the developers".
 
 ## Why
 Today feedback only comes from friends. Neetish wants any Superfit user (Android and iPhone)
@@ -19,8 +23,7 @@ one place, with enough context to act on, and easy to reply to.
 - In-app replies or a chat with Neetish.
 - Public idea board or voting.
 - AI sorting or summaries (possible later: a weekly digest).
-- Asking for a Play/App Store rating based on whether someone is happy (Play's in-app review
-  rules forbid asking opinion questions before the rating sheet; the existing ReviewPrompt stays as is).
+- Sending happy people to the store and unhappy people to feedback (store rules forbid it).
 
 ## Anti-goals
 - Collecting anything the person didn't see before pressing Send.
@@ -41,26 +44,34 @@ one place, with enough context to act on, and easy to reply to.
 ## Design (approach 1)
 
 ### Where it lives
-- Settings: new group "Help & feedback" above the account buttons, with "Send feedback"
-  ("Report a problem or share an idea") and the support email shown as text.
+- Settings: new group "Help & feedback" above the account buttons, one row
+  "How is Superfit working for you?" ("Rate us or share feedback"). Tapping opens a small sheet with
+  two equal buttons: "Rate us on Play Store" (iPhone: "Rate us on App Store") and
+  "Share feedback with the developers". Support email shown as text below.
+- "Rate us" opens the store listing directly (Android market://details?id=com.superfit.aifitness with
+  https fallback; iPhone https://apps.apple.com/app/id<APP_ID>?action=write-review). It does NOT use
+  the in-app review API (Google advises against triggering that from a button; it may not appear).
+  The automatic ReviewPrompt after 5 meal days is unchanged.
+- No sentiment gating: both buttons are always shown together (Play and App Store rules).
 - Later, not v1: a "Send feedback" chip when the AI coach gets an app question (left out now so it
   doesn't clash with the coach changes in 1.0.63).
 - One gentle, one-time Today card after the person has used the app on 10 different days:
-  "How is Superfit working for you? Tell Neetish." with "Send feedback" and "Not now". Never on the
+  "How is Superfit working for you?" with the same two buttons plus "Not now". Never on the
   same day as the Play rating sheet; gone for good after either button.
 
 ### The form (bottom sheet)
-- Title "Send feedback".
+- Title "Share feedback with the developers".
 - Pills: "Something's not working" / "Idea" / "Other" (default none selected; optional).
 - Big text box (SuperfitField) with the shared MicButton, up to 3,000 characters.
 - "Add a screenshot" (pick one image from the gallery; shrunk to max 1280 px, JPEG ~70%, under 600 KB).
   Thumbnail with a remove (x) button.
-- Switch "Neetish can email me back" with the signed-in email shown; on by default when the account
+- Switch "You can email me back" with the signed-in email shown; on by default when the account
   has an email. Anonymous accounts get an optional "Your email (optional)" field instead.
 - Small line: "Also sends: app version, phone model, Android/iOS version, language." (tap to see values).
-- Send button disabled until there is text. After sending: "Thanks! Neetish reads every message."
+- Send button disabled until there is text. After sending: "Thanks! The Superfit team reads every message."
 - Offline: Firestore's offline queue sends it later; the confirmation still shows.
-- Analytics: event `feedback_sent` with kind only (no text).
+- Analytics: events `feedback_sent` (kind only, no text) and `rate_us_tapped`.
+- The app never shows Neetish's name.
 
 ### Storage
 - Firestore top-level collection `feedback/{autoId}`:
