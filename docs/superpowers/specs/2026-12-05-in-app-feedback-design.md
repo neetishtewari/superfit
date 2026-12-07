@@ -51,15 +51,16 @@ one place, with enough context to act on, and easy to reply to.
 - "Rate us" opens the store listing directly (Android market://details?id=com.superfit.aifitness with
   https fallback; iPhone https://apps.apple.com/app/id<APP_ID>?action=write-review). It does NOT use
   the in-app review API (Google advises against triggering that from a button; it may not appear).
-  The automatic ReviewPrompt timing changes only as described for the Today card.
+  The old automatic ReviewPrompt is removed (see Today card).
 - No sentiment gating: both buttons are always shown together (Play and App Store rules).
 - Later, not v1: a "Send feedback" chip when the AI coach gets an app question (left out now so it
   doesn't clash with the coach changes in 1.0.63).
-- One gentle, one-time Today card after the person has used the app on 4 different days:
+- One gentle, one-time Today card after the person has logged meals on 5 different days (same count as ReviewPrompt.daysWithMeals):
   "How is Superfit working for you?" with "Rate us on Play Store/App Store" as the PRIMARY (filled)
   button, "Share feedback with the developers" as SECONDARY (outlined), plus "Not now" (Neetish 2026-12-07).
-  ReviewPrompt (automatic sheet after 5 meal days): skipped for good if they tapped Rate us on the card,
-  otherwise held until at least 7 days after the card was shown. Gone for good after any button.
+  This card is the ONLY rating ask (Neetish 2026-12-07 "one reminder only, 5 days"): remove the automatic
+  ReviewPrompt / Play in-app review sheet and its call in DashboardScreen. Phones that already got the old
+  ask (review_prompt_asked) still see the card once. Gone for good after any button.
 
 ### The form (bottom sheet)
 - Title "Share feedback with the developers".
