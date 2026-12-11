@@ -1,6 +1,6 @@
 # Stats screens: Day / Week / Month / Year for everything tracked
 
-Status: design, awaiting Neetish's OK (2026-12-11). Plan page with clickable mock-ups:
+Status: APPROVED by Neetish 2026-12-11 ("lets go", all four recommendations). Built on branch claude/project-thread-g6p606. Plan page with clickable mock-ups:
 see the thread "Add day, week, month, year stats for everything tracked".
 
 ## Ask
@@ -85,3 +85,19 @@ switch, daily-average headline, one bar per period).
 2. Windows: rolling (rec.) vs calendar weeks/months.
 3. 6M view: no (rec.).
 4. AI comment on charts: not now (rec.); later "Ask coach about this" chip.
+
+## As built (2026-12-11)
+- `domain/StatsEngine.kt`: windows, averages, comparison, best month (tests in StatsEngineTest).
+- `data/StatsData.kt`: `StatsHealth` (platform), `StatsLocal` (meals, workouts, weigh-ins, scale,
+  saved days, goals) and `StatsData` (per-day values per metric, kept in memory while Progress is
+  open; health days read 2 years at a time, more when stepping further back). No database table:
+  grouped health reads are quick, so the planned `daily_stats` cache was left out (no migration).
+- Android `AndroidStatsHealth`: `aggregateGroupByPeriod` per app, `pickSource` per day (watch
+  first); hours from the day's chosen app with `aggregateGroupByDuration`; sleep sessions paged.
+- iPhone: new `IosHealth.sums` (Swift `HKStatisticsCollectionQuery`, day or hour buckets) and
+  `IosStatsHealth`. Move time on iPhone = larger of workouts and Apple exercise minutes, as Today.
+- Diet Quality bars: each day's 7-day score as Insights showed it that day (no per-day score is
+  invented). Sleep Day view draws the asleep stretches only: deep sleep is an estimate in Superfit,
+  so it isn't drawn.
+- UI `ui/stats/`: StatsTab, StatsPageScreen, StatCard, StatChart (tap a bar), NightCard.
+  Progress tabs are now Insights · Stats · Journey · History on both phones (Stats has the "new" dot).

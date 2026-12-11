@@ -66,6 +66,9 @@ object UsageEvents {
     /** [how] for the bottom menu tabs: menu, card (the coach card on Today), back or start. */
     fun screenOpened(screen: String, how: String? = null) =
         log("screen_opened", *listOfNotNull("screen" to screen, how?.let { "how" to it }).toTypedArray())
+
+    /** A stats page opened or switched: [page] like "steps", [range] D, W, M or Y. */
+    fun statsOpened(page: String, range: String) = log("stats_opened", "page" to page, "range" to range)
     fun goalSet(withDate: Boolean) = log("goal_set", "target_date" to yesNo(withDate))
     fun weighIn() = log("weigh_in")
     fun profileEdited() = log("profile_edited")

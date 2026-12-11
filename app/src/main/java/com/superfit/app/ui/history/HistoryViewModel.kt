@@ -31,6 +31,20 @@ class HistoryViewModel(
     private val prefs = AndroidPrefs(sharedPrefs)
     private val appContext = context.applicationContext
 
+    /** Progress › Stats: past days from Health Connect and Superfit's own records, read when first shown. */
+    val statsData = com.superfit.app.data.StatsData(
+        health = com.superfit.app.data.AndroidStatsHealth(repository.healthConnectManager),
+        loadLocal = {
+            com.superfit.app.data.StatsLocal.load(
+                log = repository.log,
+                prefs = prefs,
+                importedViews = { bmr -> repository.getImportedWorkoutViews(bmr) },
+                scale = com.superfit.app.data.BodyImporter.mine(appContext),
+                zone = TimeZone.currentSystemDefault()
+            )
+        }
+    )
+
     private val _parsingState = MutableStateFlow<HistoryParsingState>(HistoryParsingState.Idle)
     val parsingState: StateFlow<HistoryParsingState> = _parsingState.asStateFlow()
 

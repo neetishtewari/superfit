@@ -345,7 +345,7 @@ private fun IosRoot(
         }
         val launch by IosLaunch.pending.collectAsState()
         val photoLog = remember(uid) { PhotoLog(accountScope, camera::lookup) }
-        val history = remember(uid) { HistoryModel(log = log, prefs = IosPrefs.forUser(uid), scope = accountScope, scaleReadings = scale::mine) }
+        val history = remember(uid) { HistoryModel(log = log, prefs = IosPrefs.forUser(uid), scope = accountScope, scaleReadings = scale::mine, statsHealth = health.stats.takeIf { health.isAvailable() }) }
         var tab by remember(uid) { mutableStateOf(MainTab.TODAY) }
         // How the tab was reached, for usage reports: start, menu or card (the coach card on Today).
         var tabHow by remember(uid) { mutableStateOf("start") }
@@ -549,7 +549,9 @@ private fun IosRoot(
                                 }
                             },
                             bests = today.personalBests.collectAsState().value.all,
-                            onOpenRecap = { recapMonth = it }
+                            onOpenRecap = { recapMonth = it },
+                            // Swipe from the left edge closes a stats page, like other iPhone apps.
+                            backHandler = { enabled, onBack -> androidx.compose.ui.backhandler.BackHandler(enabled = enabled, onBack = onBack) }
                         )
                         else -> TodayScreen(
                             today,

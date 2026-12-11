@@ -70,4 +70,18 @@ class SleepNightTest {
     fun aLongNightIsCappedAtFullyRested() {
         assertEquals(100, SleepNight.summarise(listOf(span(11, 21, 12, 8)), date, zone)!!.readinessScore)
     }
+
+    @Test
+    fun manyNightsAreSplitByTheMorningTheyEnded() {
+        val nights = SleepNight.byDay(listOf(span(10, 23, 11, 6), span(11, 22, 12, 6), span(12, 0, 12, 5)), zone)
+        assertEquals(7L * 3600, nights[LocalDate(2026, 11, 11)])
+        assertEquals(8L * 3600, nights[LocalDate(2026, 11, 12)])
+    }
+
+    @Test
+    fun lastNightsStretchesKeepTheirWakes() {
+        val stretches = SleepNight.sleepEnding(listOf(span(11, 23, 12, 1), SleepSpan(at(12, 1, 30), at(12, 7)), span(10, 23, 11, 6)), date, zone)
+        assertEquals(2, stretches.size)
+        assertEquals(at(11, 23), stretches.first().startMs)
+    }
 }
