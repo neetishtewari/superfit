@@ -157,6 +157,8 @@ fun SettingsPage(
             UsageReportsCard(enabled = on, onChange = onUsageReports)
         }
 
+        HelpFeedbackSettings()
+
         AccountActionsCard(onSignOut = onSignOut, onDeleteAccount = onDeleteAccount)
         Spacer(Modifier.fillMaxWidth().height(24.dp))
     }

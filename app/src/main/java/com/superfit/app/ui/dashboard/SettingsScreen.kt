@@ -612,6 +612,8 @@ fun SettingsScreen(
                 onChange = { com.superfit.app.data.AppAnalytics.setEnabled(context, it) }
             )
 
+            com.superfit.app.ui.settings.HelpFeedbackSettings()
+
             com.superfit.app.ui.settings.AccountActionsCard(onSignOut = onSignOut, onDeleteAccount = onDeleteAccount)
         }
     }
