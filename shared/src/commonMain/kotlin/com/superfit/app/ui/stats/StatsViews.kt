@@ -399,6 +399,7 @@ fun StatsPageScreen(
             shown.firstNotNullOfOrNull { StatsText.bestMonth(it) }?.let { HintBox(it) }
         }
         Text(StatsText.source(page, HealthApp.name), fontSize = 12.sp, lineHeight = 16.sp, color = ThemeTextTertiary)
+        healthTopics(page).takeIf { it.isNotEmpty() }?.let { com.superfit.app.ui.components.HealthSourcesLink(topics = it) }
         Spacer(Modifier.height(16.dp))
     }
 }
@@ -654,4 +655,14 @@ private fun NightCard(data: StatsData, w: StatWindow) {
             )
         }
     }
+}
+
+/** Sources behind the goal lines and scores a page shows (App Store 1.4.1: cite every health number). */
+private fun healthTopics(page: StatPage): List<com.superfit.app.domain.HealthTopic> = when (page) {
+    StatPage.STEPS -> listOf(com.superfit.app.domain.HealthTopic.STEPS)
+    StatPage.CALORIES -> listOf(com.superfit.app.domain.HealthTopic.CALORIES)
+    StatPage.MACROS -> listOf(com.superfit.app.domain.HealthTopic.PROTEIN, com.superfit.app.domain.HealthTopic.FIBRE)
+    StatPage.SLEEP -> listOf(com.superfit.app.domain.HealthTopic.SLEEP)
+    StatPage.DIET_QUALITY -> listOf(com.superfit.app.domain.HealthTopic.DIET_QUALITY)
+    StatPage.WORKOUTS, StatPage.BODY -> emptyList()
 }

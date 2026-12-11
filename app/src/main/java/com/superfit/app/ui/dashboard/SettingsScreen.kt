@@ -613,6 +613,8 @@ fun SettingsScreen(
             )
 
             com.superfit.app.ui.settings.HelpFeedbackSettings()
+            SettingsGroupLabel("Health info")
+            com.superfit.app.ui.settings.SettingsCard(spacing = 6) { com.superfit.app.ui.components.HealthInfoSettingsContent() }
 
             com.superfit.app.ui.settings.AccountActionsCard(onSignOut = onSignOut, onDeleteAccount = onDeleteAccount)
         }
