@@ -74,6 +74,8 @@ fun TodayScreen(
     onOpenCoach: ((roast: Boolean) -> Unit)? = null,
     /** Last month's recap card while Home offers it (from the 1st); null when there's none. */
     recapCard: (@Composable () -> Unit)? = null,
+    /** Opens a stats page in Progress, by its name ("STEPS"); null hides the links to it. */
+    onOpenStats: ((page: String) -> Unit)? = null,
     footer: @Composable () -> Unit = {}
 ) {
     val state by model.state.collectAsState()
@@ -358,7 +360,17 @@ fun TodayScreen(
 
     if (showStepGoalSheet) {
         stepGoal?.let { goal ->
-            StepGoalSheet(goal = goal, onSetOwn = model::setOwnStepGoal, onDismiss = { showStepGoalSheet = false })
+            StepGoalSheet(
+                goal = goal,
+                onSetOwn = model::setOwnStepGoal,
+                onDismiss = { showStepGoalSheet = false },
+                onOpenStats = onOpenStats?.let { open ->
+                    {
+                        showStepGoalSheet = false
+                        open(com.superfit.app.domain.StatPage.STEPS.name)
+                    }
+                }
+            )
         }
     }
 

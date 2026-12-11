@@ -347,6 +347,8 @@ private fun IosRoot(
         val photoLog = remember(uid) { PhotoLog(accountScope, camera::lookup) }
         val history = remember(uid) { HistoryModel(log = log, prefs = IosPrefs.forUser(uid), scope = accountScope, scaleReadings = scale::mine, statsHealth = health.stats.takeIf { health.isAvailable() }) }
         var tab by remember(uid) { mutableStateOf(MainTab.TODAY) }
+        // A stats page Today asked for, until Progress has opened it.
+        var pendingStats by remember(uid) { mutableStateOf<String?>(null) }
         // How the tab was reached, for usage reports: start, menu or card (the coach card on Today).
         var tabHow by remember(uid) { mutableStateOf("start") }
         LaunchedEffect(tab) {
@@ -550,6 +552,8 @@ private fun IosRoot(
                             },
                             bests = today.personalBests.collectAsState().value.all,
                             onOpenRecap = { recapMonth = it },
+                            openStats = pendingStats,
+                            onStatsOpened = { pendingStats = null },
                             // Swipe from the left edge closes a stats page, like other iPhone apps.
                             backHandler = { enabled, onBack -> androidx.compose.ui.backhandler.BackHandler(enabled = enabled, onBack = onBack) }
                         )
@@ -566,7 +570,12 @@ private fun IosRoot(
                                 tabHow = "card"
                                 tab = MainTab.COACH
                             },
-                            recapCard = recapOffer?.let { month -> { RecapReadyCard(month, onOpen = { recapMonth = month }) } }
+                            recapCard = recapOffer?.let { month -> { RecapReadyCard(month, onOpen = { recapMonth = month }) } },
+                            onOpenStats = { page ->
+                                pendingStats = page
+                                tabHow = "card"
+                                tab = MainTab.PROGRESS
+                            }
                         ) {
                             if (restored?.failed == true) {
                                 Text(

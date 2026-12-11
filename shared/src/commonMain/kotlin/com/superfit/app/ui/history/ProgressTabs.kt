@@ -77,6 +77,9 @@ fun ProgressTabs(
     bests: List<PersonalBest>? = null,
     /** Opens a month's recap; null hides the recap cards. */
     onOpenRecap: ((kotlinx.datetime.YearMonth) -> Unit)? = null,
+    /** A stats page to open straight away (asked for from Today), then [onStatsOpened]. */
+    openStats: String? = null,
+    onStatsOpened: () -> Unit = {},
     /** The phone's back gesture while a stats page is open (the iPhone's swipe from the left edge). */
     backHandler: @Composable (enabled: Boolean, onBack: () -> Unit) -> Unit = { _, _ -> }
 ) {
@@ -104,6 +107,14 @@ fun ProgressTabs(
         statsVersion++
     }
     backHandler(statsPage != null) { statsPage = null }
+    LaunchedEffect(openStats) {
+        if (openStats != null) {
+            statsRange = StatRange.WEEK.name
+            statsPage = openStats
+            pager.scrollToPage(1)
+            onStatsOpened()
+        }
+    }
     Box(Modifier.fillMaxSize().background(SuperfitTheme.colors.bgStart)) {
         Column(Modifier.statusBarsPadding()) {
             Text(
@@ -205,7 +216,11 @@ fun ProgressTabs(
                                     // Body readings from a scale come with Apple Health.
                                     canAskBodyAccess = false,
                                     onAllowBody = {},
-                                    hasHistory = p.progress.bodyHasHistory
+                                    hasHistory = p.progress.bodyHasHistory,
+                                    onOpenStats = {
+                                        statsRange = com.superfit.app.domain.StatRange.MONTH.name
+                                        statsPage = com.superfit.app.domain.StatPage.BODY.name
+                                    }
                                 )
                             }
                         )

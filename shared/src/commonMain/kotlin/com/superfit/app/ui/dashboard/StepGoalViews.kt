@@ -80,7 +80,13 @@ fun StepGoalRaisedNote(goal: StepGoalResult, onDismiss: () -> Unit) {
 /** What today's step goal is and why, with the choice of setting your own. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun StepGoalSheet(goal: StepGoalResult, onSetOwn: (Int?) -> Unit, onDismiss: () -> Unit) {
+fun StepGoalSheet(
+    goal: StepGoalResult,
+    onSetOwn: (Int?) -> Unit,
+    onDismiss: () -> Unit,
+    /** Opens the Steps stats page; null hides the link. */
+    onOpenStats: (() -> Unit)? = null
+) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -100,6 +106,15 @@ fun StepGoalSheet(goal: StepGoalResult, onSetOwn: (Int?) -> Unit, onDismiss: () 
                 Text(line, color = ThemeTextSecondary, fontSize = 14.sp, lineHeight = 20.sp)
             }
             StepGoalChooser(goal = goal, onSetOwn = onSetOwn)
+            onOpenStats?.let { open ->
+                androidx.compose.material3.TextButton(onClick = open, modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        "See your steps by week, month and year",
+                        color = SuperfitTheme.colors.primaryAccent,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+                    )
+                }
+            }
         }
     }
 }

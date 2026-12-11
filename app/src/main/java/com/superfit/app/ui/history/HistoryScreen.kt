@@ -74,7 +74,10 @@ fun HistoryScreen(
     /** Shown as a tab of the bottom menu: no back arrow, and the menu handles the bottom edge. */
     asTab: Boolean = false,
     /** Goes up by one each time the Progress tab is tapped while already on it: scroll back to the top. */
-    reselectCount: Int = 0
+    reselectCount: Int = 0,
+    /** A stats page to open straight away (asked for from Today), then [onStatsOpened]. */
+    openStats: String? = null,
+    onStatsOpened: () -> Unit = {}
 ) {
     // One scroll position per page, so swiping between them keeps each one's place.
     val scrollStates = listOf(rememberScrollState(), rememberScrollState(), rememberScrollState(), rememberScrollState())
@@ -105,6 +108,14 @@ fun HistoryScreen(
     var statsRange by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(com.superfit.app.domain.StatRange.WEEK.name) }
     var statsVersion by remember { mutableStateOf(0) }
     androidx.activity.compose.BackHandler(enabled = statsPage != null) { statsPage = null }
+    LaunchedEffect(openStats) {
+        if (openStats != null) {
+            statsRange = com.superfit.app.domain.StatRange.WEEK.name
+            statsPage = openStats
+            pagerState.scrollToPage(1)
+            onStatsOpened()
+        }
+    }
     LaunchedEffect(reselectCount) {
         if (reselectCount > 0) scrollStates[pagerState.currentPage].animateScrollTo(0)
     }
@@ -297,7 +308,11 @@ fun HistoryScreen(
                                             onAllowBody = {
                                                 com.superfit.app.ui.launchHealthConnectPermissions(context, bodyPermissionLauncher, viewModel.bodyPermissions)
                                             },
-                                            hasHistory = viewModel.bodyHasHistory
+                                            hasHistory = viewModel.bodyHasHistory,
+                                            onOpenStats = {
+                                                statsRange = com.superfit.app.domain.StatRange.MONTH.name
+                                                statsPage = com.superfit.app.domain.StatPage.BODY.name
+                                            }
                                         )
                                     }
                                 )

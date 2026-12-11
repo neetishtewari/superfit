@@ -90,6 +90,8 @@ fun DashboardScreen(
     modifier: Modifier = Modifier,
     /** Opens the Coach tab; with [roast] it first asks the coach to roast the day. */
     onOpenCoach: (roast: Boolean) -> Unit = {},
+    /** Opens a stats page in Progress, by its name ("STEPS"). */
+    onOpenStats: (page: String) -> Unit = {},
     /** Goes up by one each time the Today tab is tapped while already on it: scroll back to the top. */
     reselectCount: Int = 0,
     onOpenRecap: (java.time.YearMonth) -> Unit = {},
@@ -372,7 +374,11 @@ fun DashboardScreen(
                 StepGoalSheet(
                     goal = goal,
                     onSetOwn = { viewModel.setOwnStepGoal(it) },
-                    onDismiss = { showStepGoalSheet = false }
+                    onDismiss = { showStepGoalSheet = false },
+                    onOpenStats = {
+                        showStepGoalSheet = false
+                        onOpenStats(com.superfit.app.domain.StatPage.STEPS.name)
+                    }
                 )
             }
         }
