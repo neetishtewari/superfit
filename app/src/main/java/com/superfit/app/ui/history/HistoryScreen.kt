@@ -18,9 +18,11 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Lightbulb
+import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Lightbulb
@@ -72,27 +74,46 @@ fun HistoryScreen(
     /** Shown as a tab of the bottom menu: no back arrow, and the menu handles the bottom edge. */
     asTab: Boolean = false,
     /** Goes up by one each time the Progress tab is tapped while already on it: scroll back to the top. */
-    reselectCount: Int = 0
+    reselectCount: Int = 0,
+    /** A stats page to open straight away (asked for from Today), then [onStatsOpened]. */
+    openStats: String? = null,
+    onStatsOpened: () -> Unit = {}
 ) {
     // One scroll position per page, so swiping between them keeps each one's place.
-    val scrollStates = listOf(rememberScrollState(), rememberScrollState(), rememberScrollState())
-    val pagerState = androidx.compose.foundation.pager.rememberPagerState(pageCount = { 3 })
+    val scrollStates = listOf(rememberScrollState(), rememberScrollState(), rememberScrollState(), rememberScrollState())
+    val pagerState = androidx.compose.foundation.pager.rememberPagerState(pageCount = { 4 })
     val pagerScope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
     val bodyPermissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.health.connect.client.PermissionController.createRequestPermissionResultContract()
     ) { viewModel.onBodyAccessResult() }
-    // 0 = Insights, 1 = Journey, 2 = History (was "Log"; the analytics name stays "log")
+    // 0 = Insights, 1 = Stats, 2 = Journey, 3 = History (was "Log"; the analytics name stays "log")
     val selectedTab = pagerState.currentPage
     fun openTab(page: Int) {
         pagerScope.launch { pagerState.animateScrollToPage(page) }
     }
-    var unseen by remember { mutableStateOf(com.superfit.app.data.SeenTabs.unseen(context, listOf("progress_1", "progress_2"))) }
+    // The "not opened yet" dot's key per tab; Journey and History keep the keys from when they were tabs 1 and 2.
+    val seenKeys = PROGRESS_SEEN_KEYS
+    var unseen by remember { mutableStateOf(com.superfit.app.data.SeenTabs.unseen(context, seenKeys.filterNotNull())) }
     LaunchedEffect(selectedTab) {
-        com.superfit.app.data.UsageEvents.screenOpened(listOf("insights", "journey", "log")[selectedTab])
-        if ("progress_$selectedTab" in unseen) {
-            com.superfit.app.data.SeenTabs.markSeen(context, "progress_$selectedTab")
-            unseen = unseen - "progress_$selectedTab"
+        com.superfit.app.data.UsageEvents.screenOpened(PROGRESS_TABS[selectedTab])
+        val key = seenKeys[selectedTab]
+        if (key != null && key in unseen) {
+            com.superfit.app.data.SeenTabs.markSeen(context, key)
+            unseen = unseen - key
+        }
+    }
+    // A stats page open over Progress, with the switch it opened on.
+    var statsPage by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    var statsRange by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(com.superfit.app.domain.StatRange.WEEK.name) }
+    var statsVersion by remember { mutableStateOf(0) }
+    androidx.activity.compose.BackHandler(enabled = statsPage != null) { statsPage = null }
+    LaunchedEffect(openStats) {
+        if (openStats != null) {
+            statsRange = com.superfit.app.domain.StatRange.WEEK.name
+            statsPage = openStats
+            pagerState.scrollToPage(1)
+            onStatsOpened()
         }
     }
     LaunchedEffect(reselectCount) {
@@ -108,6 +129,9 @@ fun HistoryScreen(
     // Refresh data when navigating to this screen
     LaunchedEffect(Unit) {
         viewModel.loadData()
+        // Meals or workouts may have changed since Stats last read them.
+        viewModel.statsData.clear()
+        statsVersion++
     }
 
     Box(
@@ -154,9 +178,9 @@ fun HistoryScreen(
                     .fillMaxSize()
                     .padding(paddingValues)
             ) {
-                // Insights | Journey | History
+                // Insights | Stats | Journey | History
                 com.superfit.app.ui.dashboard.SegmentedPills(
-                    options = listOf("0" to "Insights", "1" to "Journey", "2" to "History"),
+                    options = listOf("0" to "Insights", "1" to "Stats", "2" to "Journey", "3" to "History"),
                     selected = selectedTab.toString(),
                     onSelect = { openTab(it.toInt()) },
                     modifier = Modifier
@@ -164,10 +188,11 @@ fun HistoryScreen(
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                     icons = mapOf(
                         "0" to (Icons.Rounded.Lightbulb to Icons.Outlined.Lightbulb),
-                        "1" to (Icons.Rounded.Flag to Icons.Outlined.Flag),
-                        "2" to (Icons.Rounded.History to Icons.Outlined.History)
+                        "1" to (Icons.Rounded.BarChart to Icons.Outlined.BarChart),
+                        "2" to (Icons.Rounded.Flag to Icons.Outlined.Flag),
+                        "3" to (Icons.Rounded.History to Icons.Outlined.History)
                     ),
-                    unseen = unseen.map { it.removePrefix("progress_") }.toSet()
+                    unseen = seenKeys.indices.filter { seenKeys[it] in unseen }.map { it.toString() }.toSet()
                 )
                 androidx.compose.foundation.pager.HorizontalPager(
                     state = pagerState,
@@ -194,7 +219,7 @@ fun HistoryScreen(
                             0 -> viewModel.weekReport?.let { report ->
                                 InsightsTab(
                                     report = report,
-                                    onOpenJourney = { openTab(1) },
+                                    onOpenJourney = { openTab(2) },
                                     bodyNow = {
                                         BodyNowCard(
                                             body = viewModel.body,
@@ -259,7 +284,15 @@ fun HistoryScreen(
                                     }
                                 }
                             }
-                            1 -> viewModel.journey?.let { journey ->
+                            1 -> com.superfit.app.ui.stats.StatsTab(
+                                data = viewModel.statsData,
+                                version = statsVersion,
+                                onOpen = { p, r ->
+                                    statsRange = r.name
+                                    statsPage = p.name
+                                }
+                            )
+                            2 -> viewModel.journey?.let { journey ->
                                 JourneyTab(
                                     j = journey,
                                     goalSet = viewModel.goalSet,
@@ -275,7 +308,11 @@ fun HistoryScreen(
                                             onAllowBody = {
                                                 com.superfit.app.ui.launchHealthConnectPermissions(context, bodyPermissionLauncher, viewModel.bodyPermissions)
                                             },
-                                            hasHistory = viewModel.bodyHasHistory
+                                            hasHistory = viewModel.bodyHasHistory,
+                                            onOpenStats = {
+                                                statsRange = com.superfit.app.domain.StatRange.MONTH.name
+                                                statsPage = com.superfit.app.domain.StatPage.BODY.name
+                                            }
                                         )
                                     }
                                 )
@@ -317,15 +354,30 @@ fun HistoryScreen(
                             }
                         }
 
-                        if (page < 2) {
+                        if (page < 3) {
                             NextTabLink(
-                                text = if (page == 0) "Next: your Journey" else "Next: History",
+                                text = listOf("Next: your Stats", "Next: your Journey", "Next: History")[page],
                                 onClick = { openTab(page + 1) }
                             )
                         }
                         Spacer(modifier = Modifier.height(24.dp))
                     }
                 }
+            }
+        }
+        statsPage?.let { name ->
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(ThemeBgStart)
+                    .statusBarsPadding()
+            ) {
+                com.superfit.app.ui.stats.StatsPageScreen(
+                    data = viewModel.statsData,
+                    page = com.superfit.app.domain.StatPage.valueOf(name),
+                    startRange = com.superfit.app.domain.StatRange.valueOf(statsRange),
+                    onBack = { statsPage = null }
+                )
             }
         }
         if (showWeighIn) {
@@ -376,3 +428,9 @@ private fun NextTabLink(text: String, onClick: () -> Unit) {
         Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, tint = colors.primaryAccent)
     }
 }
+
+/** Progress's tabs in order, by their analytics names. */
+private val PROGRESS_TABS = listOf("insights", "stats", "journey", "log")
+
+/** Each tab's "not opened yet" key; Insights never shows the dot. */
+private val PROGRESS_SEEN_KEYS = listOf(null, "progress_stats", "progress_1", "progress_2")

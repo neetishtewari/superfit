@@ -74,6 +74,8 @@ fun TodayScreen(
     onOpenCoach: ((roast: Boolean) -> Unit)? = null,
     /** Last month's recap card while Home offers it (from the 1st); null when there's none. */
     recapCard: (@Composable () -> Unit)? = null,
+    /** Opens a stats page in Progress, by its name ("STEPS"); null hides the links to it. */
+    onOpenStats: ((page: String) -> Unit)? = null,
     footer: @Composable () -> Unit = {}
 ) {
     val state by model.state.collectAsState()
@@ -249,6 +251,15 @@ fun TodayScreen(
                     stepGoal?.takeIf { it.raisedOn(day) && stepGoalNoteDismissedOn != day.toString() }?.let { goal ->
                         StepGoalRaisedNote(goal = goal, onDismiss = model::dismissStepGoalNote)
                     }
+                    // "How is Superfit working for you?": once, after meals on 5 different days.
+                    com.superfit.app.ui.settings.RateUsCard(
+                        eligible = com.superfit.app.data.RateCard.shouldShow(
+                            mealDays = s.mealDaysLogged,
+                            done = false,
+                            otherCardShowing = recapCard != null || bests.toOffer != null || shareOffer != null
+                        ),
+                        prefs = model.prefs
+                    )
                     StreakHeaderCard(streakState = s.streakState, onShare = { shareCard = dailyShareCard(s, coaching) })
                     NutrientLedgerCard(state = s)
                     WeightQuickRow(
@@ -289,7 +300,8 @@ fun TodayScreen(
                         workoutImportEnabled = workoutImportEnabled,
                         workoutImportRunning = workoutImportRunning,
                         onShareWorkout = { shareCard = it },
-                        yesterday = night != null
+                        yesterday = night != null,
+                        exerciseMinutes = exerciseMinutes
                     )
                     SleepRecoveryCard(state = night ?: s)
                 }
@@ -358,7 +370,17 @@ fun TodayScreen(
 
     if (showStepGoalSheet) {
         stepGoal?.let { goal ->
-            StepGoalSheet(goal = goal, onSetOwn = model::setOwnStepGoal, onDismiss = { showStepGoalSheet = false })
+            StepGoalSheet(
+                goal = goal,
+                onSetOwn = model::setOwnStepGoal,
+                onDismiss = { showStepGoalSheet = false },
+                onOpenStats = onOpenStats?.let { open ->
+                    {
+                        showStepGoalSheet = false
+                        open(com.superfit.app.domain.StatPage.STEPS.name)
+                    }
+                }
+            )
         }
     }
 

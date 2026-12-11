@@ -16,6 +16,7 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.minus
 import kotlinx.datetime.plus
+import kotlinx.datetime.toLocalDateTime
 
 /**
  * Apple Health, read by the iPhone's Swift code (HealthKit, HealthKitBridge.swift). Swift only
@@ -31,6 +32,12 @@ interface IosHealth {
 
     /** [kind] is "steps", "activeKcal", "distanceM" or "exerciseMin". The total, or null when Apple Health has none. */
     fun sum(kind: String, startMs: Long, endMs: Long, done: (Double?, String?) -> Unit)
+
+    /**
+     * [kind] as for [sum], added up by the day (or by the hour when [hourly]) from [startMs] to
+     * [endMs], as bucket start, total, bucket start, total… for buckets that have something.
+     */
+    fun sums(kind: String, startMs: Long, endMs: Long, hourly: Boolean, done: (List<Double>?, String?) -> Unit)
 
     /** Asleep stretches as start, end, start, end… (in bed when nothing says asleep). */
     fun sleepSpans(startMs: Long, endMs: Long, done: (List<Long>?, String?) -> Unit)
@@ -76,6 +83,9 @@ class IosHealthException(message: String) : Exception(message)
 @OptIn(ExperimentalTime::class)
 class IosHealthSource(private val ios: IosHealth, private val zone: () -> TimeZone = { TimeZone.currentSystemDefault() }) : HealthSource {
     override fun isAvailable(): Boolean = ios.isAvailable()
+
+    /** The same Apple Health, read in day and hour buckets for the stats pages. */
+    val stats: StatsHealth get() = IosStatsHealth(ios, zone)
 
     override suspend fun requestAccess(): Boolean = suspendCancellableCoroutine { c ->
         ios.requestAccess { error -> if (error != null) c.resumeWithException(IosHealthException(error)) else c.resume(true) }
@@ -180,5 +190,54 @@ object AppleWorkouts {
             avgHeartRate = w.avgHeartRate.takeIf { it > 0 }?.let { kotlin.math.round(it).toLong() },
             detailsRead = true
         )
+    }
+}
+
+/** Apple Health's past days and hours for the stats pages, read in day or hour buckets. */
+@OptIn(ExperimentalTime::class)
+class IosStatsHealth(private val ios: IosHealth, private val zone: () -> TimeZone = { TimeZone.currentSystemDefault() }) : StatsHealth {
+    override suspend fun daily(kind: StatsHealthKind, from: LocalDate, to: LocalDate): Map<LocalDate, Double>? {
+        val name = name(kind)
+        val tz = zone()
+        val flat = sums(name, from.atStartOfDayIn(tz).toEpochMilliseconds(), to.plus(DatePeriod(days = 1)).atStartOfDayIn(tz).toEpochMilliseconds(), false)
+            ?: return null
+        return flat.chunked(2).filter { it.size == 2 && it[1] > 0 }
+            .associate { kotlin.time.Instant.fromEpochMilliseconds(it[0].toLong()).toLocalDateTime(tz).date to it[1] }
+    }
+
+    override suspend fun hourly(kind: StatsHealthKind, date: LocalDate): List<Double>? {
+        val name = name(kind)
+        val tz = zone()
+        val flat = sums(name, date.atStartOfDayIn(tz).toEpochMilliseconds(), date.plus(DatePeriod(days = 1)).atStartOfDayIn(tz).toEpochMilliseconds(), true)
+            ?: return null
+        val hours = DoubleArray(24)
+        flat.chunked(2).filter { it.size == 2 }.forEach {
+            val t = kotlin.time.Instant.fromEpochMilliseconds(it[0].toLong()).toLocalDateTime(tz)
+            if (t.date == date) hours[t.hour] += it[1]
+        }
+        return hours.toList()
+    }
+
+    override suspend fun sleepSpans(from: LocalDate, to: LocalDate): List<SleepSpan>? {
+        val tz = zone()
+        val flat = suspendCancellableCoroutine<List<Long>?> { c ->
+            ios.sleepSpans(from.atStartOfDayIn(tz).toEpochMilliseconds(), to.plus(DatePeriod(days = 1)).atStartOfDayIn(tz).toEpochMilliseconds()) { spans, error ->
+                if (error != null) c.resumeWithException(IosHealthException(error)) else c.resume(spans)
+            }
+        } ?: return null
+        return flat.chunked(2).filter { it.size == 2 }.map { SleepSpan(it[0], it[1]) }
+    }
+
+    private suspend fun sums(kind: String, start: Long, end: Long, hourly: Boolean): List<Double>? = suspendCancellableCoroutine { c ->
+        ios.sums(kind, start, end, hourly) { values, error ->
+            if (error != null) c.resumeWithException(IosHealthException(error)) else c.resume(values)
+        }
+    }
+
+    private fun name(kind: StatsHealthKind): String = when (kind) {
+        StatsHealthKind.STEPS -> "steps"
+        StatsHealthKind.DISTANCE_M -> "distanceM"
+        StatsHealthKind.ACTIVE_KCAL -> "activeKcal"
+        StatsHealthKind.EXERCISE_MIN -> "exerciseMin"
     }
 }

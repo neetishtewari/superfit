@@ -81,7 +81,7 @@ internal suspend fun <T> Task<T>.await(): T = suspendCancellableCoroutine { cont
 }
 
 /** The shared [CloudStore] on Firestore's Android SDK. Paths are Firestore document paths. */
-private class AndroidCloudStore(private val firestore: FirebaseFirestore) : CloudStore {
+internal class AndroidCloudStore(private val firestore: FirebaseFirestore) : CloudStore {
     override suspend fun get(path: String): Map<String, Any>? {
         val doc = firestore.document(path).get().await()
         return if (doc.exists()) doc.data else null

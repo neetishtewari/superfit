@@ -39,6 +39,16 @@ object SleepNight {
         )
     }
 
+    /** Seconds asleep for every day a sleep ended on, worked out once for many nights (the stats pages). */
+    fun byDay(spans: List<SleepSpan>, zone: TimeZone): Map<LocalDate, Long> =
+        group(merge(spans)).groupBy { day(it.last().endMs, zone) }
+            .mapValues { (_, sleeps) -> sleeps.flatten().sumOf { (it.endMs - it.startMs) / 1000 } }
+            .filterValues { it > 0 }
+
+    /** The asleep stretches of the sleep that ended on [date], for drawing last night. */
+    fun sleepEnding(spans: List<SleepSpan>, date: LocalDate, zone: TimeZone): List<SleepSpan> =
+        group(merge(spans)).filter { day(it.last().endMs, zone) == date }.flatten()
+
     /** Joins pieces that overlap or touch, so two apps recording the same night count it once. */
     internal fun merge(spans: List<SleepSpan>): List<SleepSpan> {
         val merged = mutableListOf<SleepSpan>()

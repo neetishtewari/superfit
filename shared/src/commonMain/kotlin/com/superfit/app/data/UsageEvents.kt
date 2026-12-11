@@ -66,6 +66,9 @@ object UsageEvents {
     /** [how] for the bottom menu tabs: menu, card (the coach card on Today), back or start. */
     fun screenOpened(screen: String, how: String? = null) =
         log("screen_opened", *listOfNotNull("screen" to screen, how?.let { "how" to it }).toTypedArray())
+
+    /** A stats page opened or switched: [page] like "steps", [range] D, W, M or Y. */
+    fun statsOpened(page: String, range: String) = log("stats_opened", "page" to page, "range" to range)
     fun goalSet(withDate: Boolean) = log("goal_set", "target_date" to yesNo(withDate))
     fun weighIn() = log("weigh_in")
     fun profileEdited() = log("profile_edited")
@@ -88,6 +91,12 @@ object UsageEvents {
     fun aiModelUnavailable(model: String) = log("ai_model_unavailable", "model" to model)
 
     fun reportShared(weeks: Int) = log("coach_report_shared", "weeks" to "$weeks")
+
+    /** "How is Superfit working for you?": [action] rate, feedback or not_now; [where] settings or today. */
+    fun rateOrFeedback(action: String, where: String) = log("rate_or_feedback", "action" to action, "where" to where)
+
+    /** Feedback sent: only its kind and whether a screenshot was added, never the words. */
+    fun feedbackSent(kind: String, screenshot: Boolean) = log("feedback_sent", "kind" to kind, "screenshot" to yesNo(screenshot))
 
     /** Which speech service voice logging used, attached to any later crash report. */
     fun setSpeechService(name: String) = key("speech_service", name)

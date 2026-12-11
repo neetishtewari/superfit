@@ -154,7 +154,7 @@ fun MainNavigation(
                 }
                 MainTabs(
                     goToToday = triggerVoiceLog || triggerPhotoLog || triggerFavoritesLog,
-                    today = { reselectCount, openCoach ->
+                    today = { reselectCount, openCoach, openStats ->
                         DashboardScreen(
                             viewModel = dashboardViewModel,
                             triggerVoiceLog = triggerVoiceLog,
@@ -175,17 +175,20 @@ fun MainNavigation(
                                 if (roast) dashboardViewModel.sendChatMessage(DashboardViewModel.ROAST_MY_DAY, how = "chip")
                                 openCoach("card")
                             },
+                            onOpenStats = openStats,
                             reselectCount = reselectCount
                         )
                     },
-                    progress = { reselectCount ->
+                    progress = { reselectCount, openStats, onStatsOpened ->
                         HistoryScreen(
                             viewModel = historyViewModel,
                             dashboardViewModel = dashboardViewModel,
                             onBack = {},
                             onOpenRecap = { month -> backStack.add(Recap(month.toString())) },
                             asTab = true,
-                            reselectCount = reselectCount
+                            reselectCount = reselectCount,
+                            openStats = openStats,
+                            onStatsOpened = onStatsOpened
                         )
                     },
                     coach = { CoachTab(dashboardViewModel) }
