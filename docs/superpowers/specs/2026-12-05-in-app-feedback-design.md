@@ -1,6 +1,6 @@
 # In-app feedback: design
 
-Status: approach 1 chosen by Neetish 2026-12-07 with changes below; awaiting final go. No code yet.
+Status: APPROVED by Neetish 2026-12-11 ("go build"). Built on branch claude/project-thread-6tq0ol.
 
 Neetish 2026-12-07: feedback from inside the app (approach 1); never show Neetish's name in the app;
 combine with rating: one option "How is Superfit working for you?" with "Rate us on Play Store/App Store"
@@ -77,20 +77,21 @@ one place, with enough context to act on, and easy to reply to.
 - The app never shows Neetish's name.
 
 ### Storage
-- Firestore top-level collection `feedback/{autoId}`:
-  uid, kind, text, email (only if allowed), appVersion, versionCode, platform, osVersion, deviceModel,
-  locale, coachStyle, createdAt (server time), screenshot (bytes, optional), status "new".
-- Rules: signed-in users may create a doc only with their own uid, text 1..3000 chars, screenshot
-  under 700 KB, only the listed fields. Users may delete their own docs; nobody may read through the app.
-- Delete account also deletes that person's feedback docs.
+- Firestore `users/{uid}/feedback/{timeMs-random}` (built: the person's own folder, so the existing
+  owner-only rules already cover it and no rules change is needed):
+  text, kind, email (only if allowed), appVersion, versionCode, platform, os, model, locale,
+  coachStyle, createdAt (phone time, ms), screenshot (base64 JPEG, max 600 KB, optional), status "new".
+- Delete account also deletes that person's feedback (added to CloudBackup.USER_COLLECTIONS).
 - No new Firebase product (no Cloud Storage); screenshot rides inside the doc.
+- Read all feedback in the Firebase console (Firestore, collection group "feedback").
 
 ### Getting it to Neetish
-- Cloud Function (2nd gen, Node, region near Firestore) `onFeedbackCreated` sends one email:
+- Cloud Function (2nd gen, Node 22, functions/index.js) `onFeedbackCreated` on users/{uid}/feedback/{id}
+  sends one email (more than 10 from one account in a day are kept but not emailed, status "too_many"):
   To ntlabssupport@gmail.com, Subject "Superfit feedback: Idea · 1.0.64 · Android",
   body with the message and the details, screenshot attached, Reply-To = the person's email when allowed.
 - Sent through Gmail SMTP using an app password stored as a Firebase secret (GMAIL_APP_PASSWORD).
-- If sending fails, the doc gets status "email_failed" and stays in Firestore; the function retries.
+- If sending fails, the doc gets status "email_failed" and stays in Firestore (no automatic retry).
 - Neetish can always see every message in Firebase console > Firestore > feedback.
 
 ### Privacy and store forms (action for Neetish at release)
@@ -110,7 +111,8 @@ one place, with enough context to act on, and easy to reply to.
    ("Superfit feedback").
 2. Paste it once when the Mac session runs `firebase functions:secrets:set GMAIL_APP_PASSWORD`
    (never in chat).
-3. Mac session deploys rules + function (`firebase deploy --only firestore:rules,functions`).
+3. Mac session deploys the function (`firebase deploy --only functions`). Region must match the Firestore
+   database location (check `firebase firestore:databases:list`; set FEEDBACK_REGION if not us-central1).
 
 ## Left to the builder
 - Exact copy polish, sheet layout details, function region, retry policy, test coverage.

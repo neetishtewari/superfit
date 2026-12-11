@@ -5,7 +5,6 @@ import android.content.SharedPreferences
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.superfit.app.data.*
-import com.superfit.app.data.ReviewPrompt
 import com.superfit.app.data.UsageEvents
 import com.superfit.app.data.userPrefs
 import com.superfit.app.domain.CoachInsight

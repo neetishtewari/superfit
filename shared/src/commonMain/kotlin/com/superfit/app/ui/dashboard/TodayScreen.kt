@@ -249,6 +249,15 @@ fun TodayScreen(
                     stepGoal?.takeIf { it.raisedOn(day) && stepGoalNoteDismissedOn != day.toString() }?.let { goal ->
                         StepGoalRaisedNote(goal = goal, onDismiss = model::dismissStepGoalNote)
                     }
+                    // "How is Superfit working for you?": once, after meals on 5 different days.
+                    com.superfit.app.ui.settings.RateUsCard(
+                        eligible = com.superfit.app.data.RateCard.shouldShow(
+                            mealDays = s.mealDaysLogged,
+                            done = false,
+                            otherCardShowing = recapCard != null || bests.toOffer != null || shareOffer != null
+                        ),
+                        prefs = model.prefs
+                    )
                     StreakHeaderCard(streakState = s.streakState, onShare = { shareCard = dailyShareCard(s, coaching) })
                     NutrientLedgerCard(state = s)
                     WeightQuickRow(

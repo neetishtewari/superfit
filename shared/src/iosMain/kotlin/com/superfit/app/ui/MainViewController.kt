@@ -87,6 +87,7 @@ import com.superfit.app.ui.recap.RecapReadyCard
 import com.superfit.app.ui.recap.RecapStoryScreen
 import com.superfit.app.ui.recap.monthName
 import com.superfit.app.ui.settings.CoachMemoryCard
+import com.superfit.app.ui.settings.LocalFeedbackHost
 import com.superfit.app.ui.settings.ReminderSettingsCard
 import com.superfit.app.ui.settings.SettingsPage
 import com.superfit.app.ui.share.LocalShareCardHost
@@ -316,6 +317,10 @@ private fun IosRoot(
                 )
             )
         }
+        // Rating and feedback: the App Store, Apple's photo picker and Firestore.
+        val feedbackHost = remember(uid) {
+            IosFeedbackHost(shareCards, IosCloudStoreAdapter(cloudStore), { auth.currentUid() }, { auth.currentEmail() })
+        }
         // The coach chat, kept on the phone and backed up like Android's.
         val coachChat = remember(uid, today) {
             CoachChatModel(local = local, clearLocalChat = local::clearChat, backup = backup, today = today, scope = accountScope, voice = speech)
@@ -454,7 +459,7 @@ private fun IosRoot(
             val state by recapModel.state.collectAsState()
             // Swipe from the left edge to go back, like other iPhone apps.
             androidx.compose.ui.backhandler.BackHandler { recapMonth = null }
-            CompositionLocalProvider(LocalShareCardHost provides shareHost) {
+            CompositionLocalProvider(LocalShareCardHost provides shareHost, LocalFeedbackHost provides feedbackHost) {
                 RecapStoryScreen(month, state, host, inBackground, onBack = { recapMonth = null }, onReload = recapModel::reload)
             }
             return
@@ -462,7 +467,7 @@ private fun IosRoot(
         if (showSettings) {
             androidx.compose.ui.backhandler.BackHandler { showSettings = false }
             Box(Modifier.fillMaxSize()) {
-                CompositionLocalProvider(LocalShareCardHost provides shareHost) {
+                CompositionLocalProvider(LocalShareCardHost provides shareHost, LocalFeedbackHost provides feedbackHost) {
                     SettingsPage(
                         model = today,
                         prefs = IosPrefs.forUser(uid),
@@ -518,7 +523,7 @@ private fun IosRoot(
             return
         }
         val imeUp = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-        CompositionLocalProvider(LocalShareCardHost provides shareHost) {
+        CompositionLocalProvider(LocalShareCardHost provides shareHost, LocalFeedbackHost provides feedbackHost) {
             Scaffold(
                 containerColor = SuperfitTheme.colors.bgStart,
                 // Each screen handles the top of the phone itself; the menu handles the bottom.

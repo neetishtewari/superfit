@@ -92,15 +92,16 @@ suspend fun shareImage(context: Context, bitmap: Bitmap) {
 }
 
 /**
- * Reads a gallery photo turned the right way up, with its longest side at most [MAX_PHOTO_EDGE] so
- * it stays sharp when zoomed in without using too much memory. Returns null if it can't be read.
+ * Reads a gallery photo turned the right way up, with its longest side at most [maxEdge] (share
+ * cards: [MAX_PHOTO_EDGE], so it stays sharp when zoomed in without using too much memory).
+ * Returns null if it can't be read.
  */
-private fun loadPhoto(context: Context, uri: Uri): Bitmap? = try {
+internal fun loadPhoto(context: Context, uri: Uri, maxEdge: Int = MAX_PHOTO_EDGE): Bitmap? = try {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
         ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
             val longest = maxOf(info.size.width, info.size.height)
-            if (longest > MAX_PHOTO_EDGE) {
-                val shrink = longest / MAX_PHOTO_EDGE.toDouble()
+            if (longest > maxEdge) {
+                val shrink = longest / maxEdge.toDouble()
                 decoder.setTargetSize((info.size.width / shrink).roundToInt().coerceAtLeast(1), (info.size.height / shrink).roundToInt().coerceAtLeast(1))
             }
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
@@ -109,7 +110,7 @@ private fun loadPhoto(context: Context, uri: Uri): Bitmap? = try {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
         var sample = 1
-        while (maxOf(bounds.outWidth, bounds.outHeight) / sample > MAX_PHOTO_EDGE) sample *= 2
+        while (maxOf(bounds.outWidth, bounds.outHeight) / sample > maxEdge) sample *= 2
         val options = BitmapFactory.Options().apply { inSampleSize = sample }
         context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
     }
