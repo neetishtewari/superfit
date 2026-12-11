@@ -8,7 +8,7 @@ options:
 settings:
   base:
     # The App Store version people see, and the build number (raised for every upload).
-    MARKETING_VERSION: "1.1"
+    MARKETING_VERSION: "1.2"
     CURRENT_PROJECT_VERSION: "11"
     # Neetish's Apple Developer team goes here (Xcode > Signing & Capabilities), not in the repo.
     DEVELOPMENT_TEAM: ""
