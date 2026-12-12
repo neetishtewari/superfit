@@ -52,7 +52,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.superfit.app.data.WorkoutEntryEntity
 import com.superfit.app.domain.BodyArea
 import com.superfit.app.domain.LoggedExercise
 import com.superfit.app.domain.PastStrength
@@ -140,8 +139,7 @@ fun AddSetsSheet(
     saved: List<LoggedExercise>,
     history: List<PastStrength>,
     onDismiss: () -> Unit,
-    standalone: Boolean = false,
-    entry: WorkoutEntryEntity? = null
+    standalone: Boolean = false
 ) {
     val colors = SuperfitTheme.colors
     val scope = rememberCoroutineScope()
@@ -355,7 +353,7 @@ fun AddSetsSheet(
                     onClick = {
                         saving = true
                         scope.launch {
-                            if (standalone) service.saveStandalone(workoutStart, list, how, entry) else service.save(workoutStart, workoutEnd, list, how)
+                            if (standalone) service.saveStandalone(workoutStart, list, how) else service.save(workoutStart, workoutEnd, list, how)
                             saving = false
                             onDismiss()
                         }

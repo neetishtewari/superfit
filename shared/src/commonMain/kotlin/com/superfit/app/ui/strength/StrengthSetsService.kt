@@ -40,12 +40,13 @@ class StrengthSetsService(
 
     /**
      * Saves a gym workout logged without any tracker: the sets, plus a workout entry so it shows
-     * with the day's workouts, in History and the recap. [replacing] is the entry being edited;
-     * an empty list deletes it.
+     * with the day's workouts, in History and the recap. Saving again replaces the workout saved
+     * with the same start; an empty list deletes it.
      */
-    suspend fun saveStandalone(start: Long, exercises: List<LoggedExercise>, how: String, replacing: WorkoutEntryEntity?) {
+    suspend fun saveStandalone(start: Long, exercises: List<LoggedExercise>, how: String) {
         val kept = StrengthLog.cleaned(exercises)
-        replacing?.let { log.deleteWorkoutEntry(it) }
+        val replacing = log.getAllWorkoutEntries().filter { it.timestamp == start && it.workoutType == "Strength" }
+        replacing.forEach { log.deleteWorkoutEntry(it) }
         log.saveStrengthLog(start, start, kept)
         if (kept.isEmpty()) return
         val sets = StrengthLog.totalSets(kept)
@@ -60,7 +61,7 @@ class StrengthSetsService(
                 timestamp = start
             )
         )
-        if (replacing == null) UsageEvents.strengthSetsSaved("$how-no-watch")
+        if (replacing.isEmpty()) UsageEvents.strengthSetsSaved("$how-no-watch")
     }
 
     companion object {

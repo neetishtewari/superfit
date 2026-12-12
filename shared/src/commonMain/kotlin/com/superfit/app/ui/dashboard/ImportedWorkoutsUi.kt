@@ -288,8 +288,48 @@ fun LoggedWorkoutSetsLine(entry: WorkoutEntryEntity) {
             saved = saved,
             history = StrengthSetsService.history(logs),
             onDismiss = { open = false },
-            standalone = true,
-            entry = entry
+            standalone = true
         )
+    }
+}
+
+/**
+ * After midnight Activity still shows yesterday; gym workouts logged since midnight are listed
+ * too, so a late-night session doesn't seem to vanish once saved.
+ */
+@Composable
+fun GymWorkoutsSinceMidnight() {
+    val service = LocalStrengthSets.current ?: return
+    val logs by remember(service) { service.logs }.collectAsState(initial = emptyList())
+    val midnight = Now.millis() - Now.local().time.toSecondOfDay() * 1000L
+    val tonight = logs.filter { it.workoutStart >= midnight && it.workoutStart == it.workoutEnd }.sortedBy { it.workoutStart }
+    if (tonight.isEmpty()) return
+    Text("Since midnight", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = SuperfitTheme.colors.textSecondary)
+    tonight.forEach { l ->
+        val saved = StrengthLog.decode(l.exercises)
+        var open by remember(l.cloudId) { mutableStateOf(false) }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(8.dp))
+                .background(SuperfitTheme.colors.textPrimary.copy(alpha = 0.03f))
+                .clickable { open = true }
+                .padding(8.dp)
+        ) {
+            Text("${StrengthLog.title(saved)} · ${timeOf(l.workoutStart)}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = SuperfitTheme.colors.textPrimary)
+            Text(WorkoutSets.summary(saved) + " · Edit", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = SuperfitTheme.colors.primaryAccent)
+        }
+        if (open) {
+            AddSetsSheet(
+                service = service,
+                workoutStart = l.workoutStart,
+                workoutEnd = l.workoutEnd,
+                title = dayAndTimeOf(l.workoutStart),
+                saved = saved,
+                history = StrengthSetsService.history(logs),
+                onDismiss = { open = false },
+                standalone = true
+            )
+        }
     }
 }

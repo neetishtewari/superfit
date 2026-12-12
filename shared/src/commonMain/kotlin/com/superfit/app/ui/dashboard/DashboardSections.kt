@@ -768,6 +768,7 @@ fun ActivityPerformanceCard(
                 }
             }
         }
+        if (yesterday) GymWorkoutsSinceMidnight()
     }
 }
 
