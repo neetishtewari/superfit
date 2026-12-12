@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material3.CircularProgressIndicator
@@ -44,7 +45,8 @@ import com.superfit.app.theme.NeonMint
 import com.superfit.app.theme.ThemeTextSecondary
 
 // Home's log buttons: "Snap your plate" and "Say what you ate" side by side on Food,
-// one wide "Say your workout" on Activity. Each mic logs only its own kind, which is faster.
+// "Log gym sets" and "Say your workout" side by side on Activity. Each mic logs only its own
+// kind, which is faster.
 @Composable
 fun VoiceQuickLogCard(
     logType: String,
@@ -61,6 +63,8 @@ fun VoiceQuickLogCard(
     onCameraClick: (() -> Unit)? = null
 ) {
     val showCamera = logType == "MEAL" && onCameraClick != null
+    val openGym = if (logType == "MEAL") null else rememberGymWorkoutLauncher()
+    val twoButtons = showCamera || openGym != null
     val micAction = { if (isListening) onStopClick() else onMicClick() }
     val micTitle = when {
         isChecking -> "Checking what you said…"
@@ -76,6 +80,7 @@ fun VoiceQuickLogCard(
         isProcessing -> "Logging your workout"
         logType == "MEAL" && showCamera -> "Best after a meal"
         logType == "MEAL" -> "e.g. \u201C2 roti and dal\u201D"
+        openGym != null -> "e.g. \u201C30 min yoga\u201D"
         else -> "e.g. \u201C20 push-ups and 50 dumbbell curls\u201D"
     }
 
@@ -100,6 +105,20 @@ fun VoiceQuickLogCard(
                         .fillMaxHeight()
                 )
             }
+            if (openGym != null) {
+                LogButton(
+                    title = "Log gym sets",
+                    hint = "Sets, reps, weights",
+                    icon = Icons.Default.FitnessCenter,
+                    iconDescription = "Log a gym workout",
+                    enabled = !isListening && !isProcessing,
+                    onClick = openGym,
+                    vertical = true,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                )
+            }
             LogButton(
                 title = micTitle,
                 hint = micHint,
@@ -107,7 +126,7 @@ fun VoiceQuickLogCard(
                 iconDescription = if (isListening) "Stop listening" else "Log by voice",
                 enabled = !isProcessing,
                 onClick = micAction,
-                vertical = showCamera,
+                vertical = twoButtons,
                 listening = isListening,
                 processing = isProcessing,
                 modifier = Modifier

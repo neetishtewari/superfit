@@ -282,6 +282,12 @@ fun HistoryScreen(
                                     androidx.compose.material3.TextButton(onClick = { onOpenRecap(java.time.YearMonth.now()) }) {
                                         Text("Preview this month's recap (dev app)")
                                     }
+                                    // Dev app only: what apps share about strength workouts (sets, reps, calories).
+                                    var showStrengthCheck by remember { mutableStateOf(false) }
+                                    androidx.compose.material3.TextButton(onClick = { showStrengthCheck = true }) {
+                                        Text("Check strength workouts (dev app)")
+                                    }
+                                    if (showStrengthCheck) StrengthCheckDialog(onDismiss = { showStrengthCheck = false })
                                 }
                             }
                             1 -> com.superfit.app.ui.stats.StatsTab(

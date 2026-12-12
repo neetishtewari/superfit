@@ -53,6 +53,7 @@ class CloudBackup(
         db.weightDao().getAllWeightEntries().forEach { uploadWeight(it) }
         db.streakDao().getStreakState()?.let { uploadStreakState(it) }
         db.habitDao().getAllHabitEntries().forEach { uploadHabitEntry(it) }
+        db.strengthLogDao().getAll().forEach { uploadStrengthLog(it) }
         val chat = local.loadChat()
         if (chat.isNotEmpty()) uploadCoachChat(CoachChat.encode(chat))
         if (local.hasNotes()) uploadCoachNotes(CoachNotes.encode(local.loadNotes()))
@@ -135,6 +136,13 @@ class CloudBackup(
         db.workoutDao().insertEntriesIfMissing(
             withoutLegacyDuplicates(workouts, localWorkoutTimes, { it.cloudId }, { it.timestamp })
         )
+
+        // Sets added to watch workouts: one per workout, so a workout that already has sets here keeps them.
+        val strength = store.list("$base/$STRENGTH_COLLECTION").map { it.data.toStrengthLog(it.id) }
+        val localStrength = db.strengthLogDao().getAll()
+        val localStarts = localStrength.map { it.workoutStart }.toSet()
+        val localIds = localStrength.map { it.cloudId }.toSet()
+        db.strengthLogDao().insertIfMissing(strength.filter { it.cloudId !in localIds && it.workoutStart !in localStarts && it.workoutStart > 0 })
 
         val weights = store.list("$base/weights").map { it.data.toWeightEntry(it.id) }
         val localWeightTimes = db.weightDao().getAllWeightEntries().map { it.timestamp }.toSet()
@@ -227,6 +235,12 @@ class CloudBackup(
     suspend fun deleteWorkout(entry: WorkoutEntryEntity) =
         put("deleting workout ${entry.cloudId}") { store.delete("${user(it)}/workouts/${entry.cloudId}") }
 
+    suspend fun uploadStrengthLog(log: StrengthLogEntity) =
+        put("strength ${log.cloudId}") { store.set("${user(it)}/$STRENGTH_COLLECTION/${log.cloudId}", log.toMap()) }
+
+    suspend fun deleteStrengthLog(cloudId: String) =
+        put("deleting strength $cloudId") { store.delete("${user(it)}/$STRENGTH_COLLECTION/$cloudId") }
+
     suspend fun uploadWeight(entry: WeightEntryEntity) =
         put("weight ${entry.cloudId}") { store.set("${user(it)}/weights/${entry.cloudId}", entry.toMap()) }
 
@@ -297,7 +311,10 @@ class CloudBackup(
         /** Every collection under users/{uid}; account deletion clears them all. */
         val USER_COLLECTIONS = listOf(
             "activity", "sleep", "nutrition", "workouts", "weights", "streak", "habits", "settings", COACH_COLLECTION,
-            Feedback.COLLECTION
+            STRENGTH_COLLECTION, Feedback.COLLECTION
         )
+
+        /** Sets, reps and weights added to watch workouts, one document per workout. */
+        const val STRENGTH_COLLECTION = "strength"
     }
 }

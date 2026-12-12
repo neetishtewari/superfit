@@ -172,6 +172,28 @@ interface ImportedWorkoutDao {
 }
 
 @Dao
+interface StrengthLogDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(log: StrengthLogEntity)
+
+    @Query("SELECT * FROM strength_logs ORDER BY workoutStart DESC")
+    fun getAllFlow(): Flow<List<StrengthLogEntity>>
+
+    @Query("SELECT * FROM strength_logs ORDER BY workoutStart DESC")
+    suspend fun getAll(): List<StrengthLogEntity>
+
+    @Query("DELETE FROM strength_logs WHERE cloudId = :cloudId")
+    suspend fun delete(cloudId: String)
+
+    // Used by the cloud restore: never overwrites a log already on the phone.
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertIfMissing(logs: List<StrengthLogEntity>)
+
+    @Query("DELETE FROM strength_logs")
+    suspend fun deleteAll()
+}
+
+@Dao
 interface WeightDao {
     // Returns the row id, which the cloud backup uses as the entry's document name.
     @Insert(onConflict = OnConflictStrategy.REPLACE)

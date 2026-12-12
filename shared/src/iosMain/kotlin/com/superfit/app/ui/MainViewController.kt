@@ -531,7 +531,12 @@ private fun IosRoot(
             return
         }
         val imeUp = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-        CompositionLocalProvider(LocalShareCardHost provides shareHost, LocalFeedbackHost provides feedbackHost) {
+        val strengthSets = remember(log) { com.superfit.app.ui.strength.StrengthSetsService(log) }
+        CompositionLocalProvider(
+            LocalShareCardHost provides shareHost,
+            LocalFeedbackHost provides feedbackHost,
+            com.superfit.app.ui.strength.LocalStrengthSets provides strengthSets
+        ) {
             Scaffold(
                 containerColor = SuperfitTheme.colors.bgStart,
                 // Each screen handles the top of the phone itself; the menu handles the bottom.

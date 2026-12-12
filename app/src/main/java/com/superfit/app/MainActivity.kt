@@ -69,6 +69,7 @@ class MainActivity : ComponentActivity() {
                 CompositionLocalProvider(
                     LocalVoiceTyping provides { prompt, onText -> androidVoiceTyping(prompt, onText) },
                     com.superfit.app.ui.share.LocalShareCardHost provides shareHost,
+                    com.superfit.app.ui.strength.LocalStrengthSets provides remember { com.superfit.app.ui.strength.StrengthSetsService(repository.log) },
                     com.superfit.app.ui.settings.LocalFeedbackHost provides feedbackHost
                 ) {
                     Surface(
