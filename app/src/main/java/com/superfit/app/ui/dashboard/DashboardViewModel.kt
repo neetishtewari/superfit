@@ -5,7 +5,6 @@ import android.content.SharedPreferences
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.superfit.app.data.*
-import com.superfit.app.data.ReviewPrompt
 import com.superfit.app.data.UsageEvents
 import com.superfit.app.data.userPrefs
 import com.superfit.app.domain.CoachInsight
@@ -285,11 +284,12 @@ class DashboardViewModel(
                     fromUser = false,
                     text = reply.text.ifBlank { raw.trim() },
                     time = System.currentTimeMillis(),
-                    mealToLog = reply.mealToLog
+                    mealToLog = reply.mealToLog,
+                    offTopic = reply.offTopic
                 )
                 _chatMessages.value = _chatMessages.value + coachEntry
                 persistChat()
-                rememberFrom(question, coachEntry)
+                if (reply.offTopic) UsageEvents.coachOffTopic() else rememberFrom(question, coachEntry)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -433,8 +433,16 @@ class DashboardViewModel(
     fun checkPermissions() {
         viewModelScope.launch {
             val client = repository.healthConnectManager.healthConnectClient
-            val granted = client?.permissionController?.getGrantedPermissions() ?: emptySet()
-            val hasAll = repository.healthConnectManager.hasAllPermissions()
+            // One ask, not two: Health Connect limits how often an app may ask, and over the limit
+            // it refuses with a RemoteException (seen on Xiaomi phones on Android 13, which then
+            // closed the app on every open). Then keep what we last knew and ask again next time.
+            val granted = try {
+                client?.permissionController?.getGrantedPermissions() ?: emptySet()
+            } catch (e: android.os.RemoteException) {
+                android.util.Log.w("DashboardViewModel", "Health Connect refused the permissions check", e)
+                return@launch
+            }
+            val hasAll = client != null && granted.containsAll(repository.healthConnectManager.permissions)
             _hasHealthConnectPermissions.value = hasAll
             _grantedPermissions.value = granted
             _workoutPermissionMissing.value = client != null && repository.healthConnectManager.isAvailable() &&

@@ -24,8 +24,8 @@ android {
         applicationId = "com.superfit.aifitness"
         minSdk = 26
         targetSdk = 36
-        versionCode = 66
-        versionName = "1.0.62"
+        versionCode = 69
+        versionName = "1.0.65"
     }
 
     // Release signing secrets come from local.properties (gitignored) or environment variables,
@@ -169,9 +169,6 @@ dependencies {
 
   // Home-screen widget
   implementation(libs.androidx.glance.appwidget)
-
-  // Play Store rating sheet
-  implementation(libs.play.review)
 
   // Google Health Connect
   implementation(libs.androidx.health.connect)

@@ -87,6 +87,7 @@ import com.superfit.app.ui.recap.RecapReadyCard
 import com.superfit.app.ui.recap.RecapStoryScreen
 import com.superfit.app.ui.recap.monthName
 import com.superfit.app.ui.settings.CoachMemoryCard
+import com.superfit.app.ui.settings.LocalFeedbackHost
 import com.superfit.app.ui.settings.ReminderSettingsCard
 import com.superfit.app.ui.settings.SettingsPage
 import com.superfit.app.ui.share.LocalShareCardHost
@@ -115,7 +116,7 @@ import platform.UIKit.UIViewController
 fun MainViewController(auth: IosAuth, cloudStore: IosCloudStore, ai: IosAi, health: IosHealth, speech: VoiceRecognizer, camera: IosCamera, widget: IosWidget, reminders: IosReminders, report: IosReport, shareCards: IosShareCards, usage: IosUsageReports, recap: IosRecapMedia): UIViewController {
     installIosAi(ai)
     installUsageReports(usage)
-    HealthApp.useAppleHealth()
+    HealthApp.useAppleHealth(openHealth = ::openHealthApp)
     val healthSource = IosHealthSource(health)
     val photoCamera = IosPhotoCamera(camera)
     return ComposeUIViewController {
@@ -144,6 +145,12 @@ private data class Restored(val failed: Boolean)
 /** Superfit's own page in the iPhone's Settings app (microphone, speech recognition, notifications). */
 private fun openPhoneSettings() {
     val url = NSURL.URLWithString(UIApplicationOpenSettingsURLString) ?: return
+    UIApplication.sharedApplication.openURL(url, options = emptyMap<Any?, Any>(), completionHandler = null)
+}
+
+/** The Health app's own front page, where Apps › Superfit turns each item on or off. */
+private fun openHealthApp() {
+    val url = NSURL.URLWithString("x-apple-health://") ?: return
     UIApplication.sharedApplication.openURL(url, options = emptyMap<Any?, Any>(), completionHandler = null)
 }
 
@@ -316,6 +323,10 @@ private fun IosRoot(
                 )
             )
         }
+        // Rating and feedback: the App Store, Apple's photo picker and Firestore.
+        val feedbackHost = remember(uid) {
+            IosFeedbackHost(shareCards, IosCloudStoreAdapter(cloudStore), { auth.currentUid() }, { auth.currentEmail() })
+        }
         // The coach chat, kept on the phone and backed up like Android's.
         val coachChat = remember(uid, today) {
             CoachChatModel(local = local, clearLocalChat = local::clearChat, backup = backup, today = today, scope = accountScope, voice = speech)
@@ -345,8 +356,10 @@ private fun IosRoot(
         }
         val launch by IosLaunch.pending.collectAsState()
         val photoLog = remember(uid) { PhotoLog(accountScope, camera::lookup) }
-        val history = remember(uid) { HistoryModel(log = log, prefs = IosPrefs.forUser(uid), scope = accountScope, scaleReadings = scale::mine) }
+        val history = remember(uid) { HistoryModel(log = log, prefs = IosPrefs.forUser(uid), scope = accountScope, scaleReadings = scale::mine, statsHealth = health.stats.takeIf { health.isAvailable() }) }
         var tab by remember(uid) { mutableStateOf(MainTab.TODAY) }
+        // A stats page Today asked for, until Progress has opened it.
+        var pendingStats by remember(uid) { mutableStateOf<String?>(null) }
         // How the tab was reached, for usage reports: start, menu or card (the coach card on Today).
         var tabHow by remember(uid) { mutableStateOf("start") }
         LaunchedEffect(tab) {
@@ -454,7 +467,7 @@ private fun IosRoot(
             val state by recapModel.state.collectAsState()
             // Swipe from the left edge to go back, like other iPhone apps.
             androidx.compose.ui.backhandler.BackHandler { recapMonth = null }
-            CompositionLocalProvider(LocalShareCardHost provides shareHost) {
+            CompositionLocalProvider(LocalShareCardHost provides shareHost, LocalFeedbackHost provides feedbackHost) {
                 RecapStoryScreen(month, state, host, inBackground, onBack = { recapMonth = null }, onReload = recapModel::reload)
             }
             return
@@ -462,7 +475,7 @@ private fun IosRoot(
         if (showSettings) {
             androidx.compose.ui.backhandler.BackHandler { showSettings = false }
             Box(Modifier.fillMaxSize()) {
-                CompositionLocalProvider(LocalShareCardHost provides shareHost) {
+                CompositionLocalProvider(LocalShareCardHost provides shareHost, LocalFeedbackHost provides feedbackHost) {
                     SettingsPage(
                         model = today,
                         prefs = IosPrefs.forUser(uid),
@@ -519,7 +532,11 @@ private fun IosRoot(
         }
         val imeUp = WindowInsets.ime.getBottom(LocalDensity.current) > 0
         val strengthSets = remember(log) { com.superfit.app.ui.strength.StrengthSetsService(log) }
-        CompositionLocalProvider(LocalShareCardHost provides shareHost, com.superfit.app.ui.strength.LocalStrengthSets provides strengthSets) {
+        CompositionLocalProvider(
+            LocalShareCardHost provides shareHost,
+            LocalFeedbackHost provides feedbackHost,
+            com.superfit.app.ui.strength.LocalStrengthSets provides strengthSets
+        ) {
             Scaffold(
                 containerColor = SuperfitTheme.colors.bgStart,
                 // Each screen handles the top of the phone itself; the menu handles the bottom.
@@ -550,7 +567,11 @@ private fun IosRoot(
                                 }
                             },
                             bests = today.personalBests.collectAsState().value.all,
-                            onOpenRecap = { recapMonth = it }
+                            onOpenRecap = { recapMonth = it },
+                            openStats = pendingStats,
+                            onStatsOpened = { pendingStats = null },
+                            // Swipe from the left edge closes a stats page, like other iPhone apps.
+                            backHandler = { enabled, onBack -> androidx.compose.ui.backhandler.BackHandler(enabled = enabled, onBack = onBack) }
                         )
                         else -> TodayScreen(
                             today,
@@ -565,7 +586,12 @@ private fun IosRoot(
                                 tabHow = "card"
                                 tab = MainTab.COACH
                             },
-                            recapCard = recapOffer?.let { month -> { RecapReadyCard(month, onOpen = { recapMonth = month }) } }
+                            recapCard = recapOffer?.let { month -> { RecapReadyCard(month, onOpen = { recapMonth = month }) } },
+                            onOpenStats = { page ->
+                                pendingStats = page
+                                tabHow = "card"
+                                tab = MainTab.PROGRESS
+                            }
                         ) {
                             if (restored?.failed == true) {
                                 Text(

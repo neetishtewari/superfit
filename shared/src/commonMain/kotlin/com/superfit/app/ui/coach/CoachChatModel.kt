@@ -99,11 +99,12 @@ class CoachChatModel(
                     fromUser = false,
                     text = reply.text.ifBlank { raw.trim() },
                     time = clock(),
-                    mealToLog = reply.mealToLog
+                    mealToLog = reply.mealToLog,
+                    offTopic = reply.offTopic
                 )
                 _messages.value = _messages.value + coachEntry
                 persist()
-                rememberFrom(question, coachEntry)
+                if (reply.offTopic) UsageEvents.coachOffTopic() else rememberFrom(question, coachEntry)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

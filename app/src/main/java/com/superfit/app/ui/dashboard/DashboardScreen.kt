@@ -67,7 +67,6 @@ import androidx.core.content.ContextCompat
 import androidx.health.connect.client.PermissionController
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.superfit.app.data.NutritionEntryEntity
-import com.superfit.app.data.ReviewPrompt
 import com.superfit.app.data.WorkoutEntryEntity
 import com.superfit.app.data.userPrefs
 import com.superfit.app.domain.LogKind
@@ -90,6 +89,8 @@ fun DashboardScreen(
     modifier: Modifier = Modifier,
     /** Opens the Coach tab; with [roast] it first asks the coach to roast the day. */
     onOpenCoach: (roast: Boolean) -> Unit = {},
+    /** Opens a stats page in Progress, by its name ("STEPS"). */
+    onOpenStats: (page: String) -> Unit = {},
     /** Goes up by one each time the Today tab is tapped while already on it: scroll back to the top. */
     reselectCount: Int = 0,
     onOpenRecap: (java.time.YearMonth) -> Unit = {},
@@ -324,17 +325,6 @@ fun DashboardScreen(
         viewModel.syncTelemetry()
     }
 
-    // Play Store rating, asked once after meals on 5 different days (not while a new best is offered)
-    val mealDaysLogged = (dashboardState as? DashboardUiState.Success)?.mealDaysLogged ?: 0
-    val bestOffered = personalBests.toOffer != null
-    LaunchedEffect(mealDaysLogged, bestOffered) {
-        val activity = generateSequence(context) { (it as? android.content.ContextWrapper)?.baseContext }
-            .firstNotNullOfOrNull { it as? android.app.Activity } ?: return@LaunchedEffect
-        if (ReviewPrompt.shouldAsk(mealDaysLogged, ReviewPrompt.wasAsked(context), bestOffered)) {
-            ReviewPrompt.ask(activity)
-        }
-    }
-
     // Camera button on the home-screen widget
     LaunchedEffect(triggerPhotoLog) {
         if (triggerPhotoLog) {
@@ -372,7 +362,11 @@ fun DashboardScreen(
                 StepGoalSheet(
                     goal = goal,
                     onSetOwn = { viewModel.setOwnStepGoal(it) },
-                    onDismiss = { showStepGoalSheet = false }
+                    onDismiss = { showStepGoalSheet = false },
+                    onOpenStats = {
+                        showStepGoalSheet = false
+                        onOpenStats(com.superfit.app.domain.StatPage.STEPS.name)
+                    }
                 )
             }
         }
@@ -593,6 +587,17 @@ fun DashboardScreen(
                                     }
                                 )
                             }
+
+                            // "How is Superfit working for you?": once, after meals on 5 different days
+                            val userPrefsForRate = remember { com.superfit.app.data.userPrefs(context) }
+                            com.superfit.app.ui.settings.RateUsCard(
+                                eligible = com.superfit.app.data.RateCard.shouldShow(
+                                    mealDays = state.mealDaysLogged,
+                                    done = false,
+                                    otherCardShowing = (widgetTipEligible && !widgetTipHidden) || personalBests.toOffer != null
+                                ),
+                                prefs = userPrefsForRate
+                            )
 
                             // 2. Daily Streak Header Card (Narrow Band)
                             StreakHeaderCard(

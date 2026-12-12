@@ -81,7 +81,8 @@ import kotlinx.datetime.toLocalDateTime
  */
 class TodayModel(
     private val log: LogRepository,
-    private val prefs: Prefs,
+    /** The signed-in user's settings on this phone. */
+    val prefs: Prefs,
     private val scope: CoroutineScope,
     private val parser: NutritionParser = NutritionParser(),
     private val coachNotes: () -> List<CoachNote> = { emptyList() },

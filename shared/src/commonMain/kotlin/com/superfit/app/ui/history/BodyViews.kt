@@ -167,7 +167,9 @@ fun BodyTrendsCard(
     canAskBodyAccess: Boolean,
     onAllowBody: () -> Unit,
     /** At least two weigh-ins ever; without them there is nothing to chart in any period. */
-    hasHistory: Boolean
+    hasHistory: Boolean,
+    /** Opens the Body stats page (every weigh-in by week, month or year); null hides the link. */
+    onOpenStats: (() -> Unit)? = null
 ) {
     if (!hasHistory) return
     BodySection {
@@ -184,6 +186,11 @@ fun BodyTrendsCard(
             Text(it, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = ThemeTextPrimary, lineHeight = 21.sp)
         }
         series.forEach { TrendRow(it) }
+        onOpenStats?.let { open ->
+            TextButton(onClick = open, modifier = Modifier.heightIn(min = 44.dp)) {
+                Text("See every weigh-in in Stats", color = SuperfitTheme.colors.primaryAccent, fontWeight = FontWeight.Bold)
+            }
+        }
         if (canAskBodyAccess && series.none { it.measure == BodyMeasure.BODY_FAT }) {
             Text(
                 "Use a smart scale? Body fat and muscle can show here too.",

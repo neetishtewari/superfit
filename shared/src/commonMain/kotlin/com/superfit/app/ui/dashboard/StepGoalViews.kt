@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.superfit.app.domain.Decimals
 import com.superfit.app.domain.HealthApp
+import com.superfit.app.domain.HealthTopic
 import com.superfit.app.domain.StepGoal
 import com.superfit.app.domain.StepGoalReason
 import com.superfit.app.domain.StepGoalResult
@@ -46,6 +47,7 @@ import com.superfit.app.theme.SuperfitTheme
 import com.superfit.app.theme.ThemeBrandSoft
 import com.superfit.app.theme.ThemeTextPrimary
 import com.superfit.app.theme.ThemeTextSecondary
+import com.superfit.app.ui.components.HealthSourcesLink
 import com.superfit.app.ui.components.SuperfitField
 
 private fun steps(n: Int) = Decimals.grouped(n.toLong())
@@ -80,7 +82,13 @@ fun StepGoalRaisedNote(goal: StepGoalResult, onDismiss: () -> Unit) {
 /** What today's step goal is and why, with the choice of setting your own. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun StepGoalSheet(goal: StepGoalResult, onSetOwn: (Int?) -> Unit, onDismiss: () -> Unit) {
+fun StepGoalSheet(
+    goal: StepGoalResult,
+    onSetOwn: (Int?) -> Unit,
+    onDismiss: () -> Unit,
+    /** Opens the Steps stats page; null hides the link. */
+    onOpenStats: (() -> Unit)? = null
+) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -100,6 +108,16 @@ fun StepGoalSheet(goal: StepGoalResult, onSetOwn: (Int?) -> Unit, onDismiss: () 
                 Text(line, color = ThemeTextSecondary, fontSize = 14.sp, lineHeight = 20.sp)
             }
             StepGoalChooser(goal = goal, onSetOwn = onSetOwn)
+            onOpenStats?.let { open ->
+                androidx.compose.material3.TextButton(onClick = open, modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        "See your steps by week, month and year",
+                        color = SuperfitTheme.colors.primaryAccent,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+                    )
+                }
+            }
+            HealthSourcesLink(topics = listOf(HealthTopic.STEPS))
         }
     }
 }

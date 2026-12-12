@@ -64,10 +64,13 @@ class MainActivity : ComponentActivity() {
                 // Shared screens use Android's voice typing for short answers.
                 // Shared share cards use Android's photo picker and share sheet.
                 val shareHost = remember { com.superfit.app.ui.share.AndroidShareCardHost(this@MainActivity) }
+                // Rating and feedback use Google Play, the gallery picker and Firestore.
+                val feedbackHost = remember { com.superfit.app.ui.settings.AndroidFeedbackHost(this@MainActivity) }
                 CompositionLocalProvider(
                     LocalVoiceTyping provides { prompt, onText -> androidVoiceTyping(prompt, onText) },
                     com.superfit.app.ui.share.LocalShareCardHost provides shareHost,
-                    com.superfit.app.ui.strength.LocalStrengthSets provides remember { com.superfit.app.ui.strength.StrengthSetsService(repository.log) }
+                    com.superfit.app.ui.strength.LocalStrengthSets provides remember { com.superfit.app.ui.strength.StrengthSetsService(repository.log) },
+                    com.superfit.app.ui.settings.LocalFeedbackHost provides feedbackHost
                 ) {
                     Surface(
                         modifier = Modifier.fillMaxSize(),

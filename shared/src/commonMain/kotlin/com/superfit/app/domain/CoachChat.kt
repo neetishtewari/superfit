@@ -28,6 +28,8 @@ data class ChatEntry(
     /** A meal the coach suggested, which "Log this" sends to the meal log. */
     val mealToLog: String? = null,
     val mealLogged: Boolean = false,
+    /** The coach turned the question down as outside food, fitness and health: no "Tell me more", no notes. */
+    val offTopic: Boolean = false,
     /** The AI couldn't be reached. Shown, but never saved or sent back to the AI. */
     val isError: Boolean = false
 )
@@ -82,6 +84,7 @@ object CoachChat {
         if (e.forgotten.isNotEmpty()) put("fgt", JSONArray(CoachNotes.encode(e.forgotten)))
         e.mealToLog?.let { put("log", it) }
         if (e.mealLogged) put("logged", true)
+        if (e.offTopic) put("off", true)
     }
 
     fun decode(raw: String?): List<ChatEntry> {
@@ -100,7 +103,8 @@ object CoachChat {
                 rememberedIds = o.optJSONArray("rem")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty(),
                 forgotten = CoachNotes.decode(o.optJSONArray("fgt")?.toString()),
                 mealToLog = o.optString("log", "").ifBlank { null },
-                mealLogged = o.optBoolean("logged", false)
+                mealLogged = o.optBoolean("logged", false),
+                offTopic = o.optBoolean("off", false)
             )
         }
     }
@@ -148,13 +152,20 @@ object CoachChat {
             }
     }
 
-    /** The coach's answer and, when it suggested one meal, that meal on its own for "Log this". */
-    data class Reply(val text: String, val mealToLog: String?)
+    /**
+     * The coach's answer and, when it suggested one meal, that meal on its own for "Log this".
+     * [offTopic] when the coach turned the question down as outside food, fitness and health.
+     */
+    data class Reply(val text: String, val mealToLog: String?, val offTopic: Boolean = false)
+
+    private val offTopicLine = Regex("""^\W*${CoachChatContext.OFF_TOPIC_MARK}\W*$""", RegexOption.IGNORE_CASE)
 
     private val logLine = Regex("""^\W*LOG\W*:\s*(.+)$""", RegexOption.IGNORE_CASE)
 
     fun parseReply(raw: String): Reply {
-        val lines = raw.trim().lines()
+        val all = raw.trim().lines()
+        val offTopic = all.any { offTopicLine.matches(it.trim()) }
+        val lines = all.filterNot { offTopicLine.matches(it.trim()) }
         var meal: String? = null
         val kept = lines.filter { line ->
             val match = logLine.find(line.trim())
@@ -165,7 +176,8 @@ object CoachChat {
                 true
             }
         }
-        return Reply(kept.joinToString("\n").trim(), meal?.take(200))
+        // A turned-down question never offers a meal to log.
+        return Reply(kept.joinToString("\n").trim(), if (offTopic) null else meal?.take(200), offTopic)
     }
 
     /** "Today", "Yesterday" or "Fri 23 Oct", for the line between days in the chat. */

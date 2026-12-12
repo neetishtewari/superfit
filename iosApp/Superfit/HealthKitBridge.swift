@@ -46,16 +46,11 @@ final class HealthKitBridge: NSObject, IosHealth {
     }
 
     func sum(kind: String, startMs: Int64, endMs: Int64, done: @escaping (KotlinDouble?, String?) -> Void) {
-        let (type, unit): (HKQuantityType, HKUnit)
-        switch kind {
-        case "steps": (type, unit) = (HKQuantityType(.stepCount), .count())
-        case "activeKcal": (type, unit) = (HKQuantityType(.activeEnergyBurned), .kilocalorie())
-        case "distanceM": (type, unit) = (HKQuantityType(.distanceWalkingRunning), .meter())
-        case "exerciseMin": (type, unit) = (HKQuantityType(.appleExerciseTime), .minute())
-        default:
+        guard let quantity = Self.quantity(kind) else {
             done(nil, "Unknown health value \(kind)")
             return
         }
+        let (type, unit) = quantity
         // Apple Health adds the iPhone and the watch together without counting a step twice.
         let query = HKStatisticsQuery(
             quantityType: type,
@@ -71,6 +66,53 @@ final class HealthKitBridge: NSObject, IosHealth {
             }
         }
         store.execute(query)
+    }
+
+    /// Day (or hour) totals for the stats pages in one query, as bucket start, total, start, total…
+    func sums(kind: String, startMs: Int64, endMs: Int64, hourly: Bool, done: @escaping ([KotlinDouble]?, String?) -> Void) {
+        guard let quantity = Self.quantity(kind) else {
+            done(nil, "Unknown health value \(kind)")
+            return
+        }
+        let (type, unit) = quantity
+        let start = Date(timeIntervalSince1970: Double(startMs) / 1000)
+        let end = Date(timeIntervalSince1970: Double(endMs) / 1000)
+        var interval = DateComponents()
+        if hourly { interval.hour = 1 } else { interval.day = 1 }
+        let query = HKStatisticsCollectionQuery(
+            quantityType: type,
+            quantitySamplePredicate: Self.range(startMs, endMs),
+            options: .cumulativeSum,
+            anchorDate: start,
+            intervalComponents: interval
+        )
+        query.initialResultsHandler = { _, collection, error in
+            var out: [KotlinDouble] = []
+            collection?.enumerateStatistics(from: start, to: end) { statistics, _ in
+                if let total = statistics.sumQuantity()?.doubleValue(for: unit), total > 0 {
+                    out.append(KotlinDouble(value: statistics.startDate.timeIntervalSince1970 * 1000))
+                    out.append(KotlinDouble(value: total))
+                }
+            }
+            DispatchQueue.main.async {
+                if let error, (error as? HKError)?.code != .errorNoData {
+                    done(nil, error.localizedDescription)
+                } else {
+                    done(out, nil)
+                }
+            }
+        }
+        store.execute(query)
+    }
+
+    private static func quantity(_ kind: String) -> (HKQuantityType, HKUnit)? {
+        switch kind {
+        case "steps": return (HKQuantityType(.stepCount), .count())
+        case "activeKcal": return (HKQuantityType(.activeEnergyBurned), .kilocalorie())
+        case "distanceM": return (HKQuantityType(.distanceWalkingRunning), .meter())
+        case "exerciseMin": return (HKQuantityType(.appleExerciseTime), .minute())
+        default: return nil
+        }
     }
 
     func sleepSpans(startMs: Int64, endMs: Int64, done: @escaping ([KotlinLong]?, String?) -> Void) {
@@ -179,10 +221,15 @@ final class HealthKitBridge: NSObject, IosHealth {
 
     private static func describe(_ workout: HKWorkout, distanceTypes: [HKQuantityType]) -> IosWorkout {
         let source = workout.sourceRevision.source
+        // Apps that save a finished workout in one go (Strava, many others) give only its totals
+        // and its duration, with no samples behind it, so statistics(for:) is empty for them and
+        // the end can equal the start. Fall back to the workout's own totals and duration.
         let distance = distanceTypes.lazy
             .compactMap { workout.statistics(for: $0)?.sumQuantity()?.doubleValue(for: .meter()) }
-            .first { $0 > 0 } ?? 0
-        let active = workout.statistics(for: HKQuantityType(.activeEnergyBurned))?.sumQuantity()?.doubleValue(for: .kilocalorie()) ?? 0
+            .first { $0 > 0 } ?? workout.totalDistance?.doubleValue(for: .meter()) ?? 0
+        let activeFromSamples = workout.statistics(for: HKQuantityType(.activeEnergyBurned))?.sumQuantity()?.doubleValue(for: .kilocalorie()) ?? 0
+        let active = activeFromSamples > 0 ? activeFromSamples : workout.totalEnergyBurned?.doubleValue(for: .kilocalorie()) ?? 0
+        let end = max(workout.endDate, workout.startDate.addingTimeInterval(workout.duration))
         let heartRate = workout.statistics(for: HKQuantityType(.heartRate))?.averageQuantity()?
             .doubleValue(for: HKUnit.count().unitDivided(by: .minute())) ?? 0
         let indoorFlag = (workout.metadata?[HKMetadataKeyIndoorWorkout] as? NSNumber)?.boolValue ?? false
@@ -195,7 +242,7 @@ final class HealthKitBridge: NSObject, IosHealth {
             appleType: Int64(workout.workoutActivityType.rawValue),
             indoor: indoorFlag || pool,
             startMs: Int64(workout.startDate.timeIntervalSince1970 * 1000),
-            endMs: Int64(workout.endDate.timeIntervalSince1970 * 1000),
+            endMs: Int64(end.timeIntervalSince1970 * 1000),
             distanceMeters: distance,
             activeKcal: active,
             avgHeartRate: heartRate

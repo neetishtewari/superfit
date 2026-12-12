@@ -311,7 +311,7 @@ class CloudBackup(
         /** Every collection under users/{uid}; account deletion clears them all. */
         val USER_COLLECTIONS = listOf(
             "activity", "sleep", "nutrition", "workouts", "weights", "streak", "habits", "settings", COACH_COLLECTION,
-            STRENGTH_COLLECTION
+            STRENGTH_COLLECTION, Feedback.COLLECTION
         )
 
         /** Sets, reps and weights added to watch workouts, one document per workout. */

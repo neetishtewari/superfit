@@ -35,14 +35,16 @@ import com.superfit.app.ui.MainTab
 @Composable
 fun MainTabs(
     goToToday: Boolean,
-    today: @Composable (reselectCount: Int, openCoach: (how: String) -> Unit) -> Unit,
-    progress: @Composable (reselectCount: Int) -> Unit,
+    today: @Composable (reselectCount: Int, openCoach: (how: String) -> Unit, openStats: (page: String) -> Unit) -> Unit,
+    /** [openStats] is a stats page Today asked for, until Progress has opened it ([onStatsOpened]). */
+    progress: @Composable (reselectCount: Int, openStats: String?, onStatsOpened: () -> Unit) -> Unit,
     coach: @Composable () -> Unit
 ) {
     var tab by rememberSaveable { mutableStateOf(MainTab.TODAY) }
     var how by remember { mutableStateOf("start") }
     val reselects = remember { MainTab.entries.associateWith { mutableIntStateOf(0) } }
     val saveable = rememberSaveableStateHolder()
+    var pendingStats by remember { mutableStateOf<String?>(null) }
 
     fun select(next: MainTab, via: String) {
         if (next == tab) {
@@ -82,8 +84,15 @@ fun MainTabs(
         ) {
             saveable.SaveableStateProvider(tab.name) {
                 when (tab) {
-                    MainTab.TODAY -> today(reselects.getValue(MainTab.TODAY).intValue) { via -> select(MainTab.COACH, via) }
-                    MainTab.PROGRESS -> progress(reselects.getValue(MainTab.PROGRESS).intValue)
+                    MainTab.TODAY -> today(
+                        reselects.getValue(MainTab.TODAY).intValue,
+                        { via -> select(MainTab.COACH, via) },
+                        { page ->
+                            pendingStats = page
+                            select(MainTab.PROGRESS, "card")
+                        }
+                    )
+                    MainTab.PROGRESS -> progress(reselects.getValue(MainTab.PROGRESS).intValue, pendingStats) { pendingStats = null }
                     MainTab.COACH -> coach()
                 }
             }

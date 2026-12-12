@@ -76,7 +76,8 @@ class HistoryModel(
     private val parser: NutritionParser = NutritionParser(),
     private val tagger: MealTagger = MealTagger(),
     private val zone: () -> TimeZone = { TimeZone.currentSystemDefault() },
-    private val scaleReadings: () -> List<ScaleReading> = { emptyList() }
+    private val scaleReadings: () -> List<ScaleReading> = { emptyList() },
+    statsHealth: com.superfit.app.data.StatsHealth? = null
 ) {
     private val today = Now.today()
     private val thisMonth = LocalDate(today.year, today.month, 1)
@@ -97,6 +98,21 @@ class HistoryModel(
     val mealSuggester: StateFlow<com.superfit.app.domain.MealSuggester> = _mealSuggester.asStateFlow()
 
     private val workoutPrefs = WorkoutImportPrefs(prefs)
+
+    /** Progress › Stats: Apple Health's past days with Superfit's own records, read when first shown. */
+    val stats = com.superfit.app.data.StatsData(
+        health = statsHealth,
+        loadLocal = {
+            com.superfit.app.data.StatsLocal.load(
+                log = log,
+                prefs = prefs,
+                importedViews = { bmr -> WorkoutSync.views(log.importedWorkouts.getAll(), workoutPrefs, HealthSourceNames(prefs), bmr) },
+                scale = scaleReadings(),
+                zone = zone()
+            )
+        },
+        zone = zone
+    )
 
     /** Workouts from other apps (the phone's health app) by day, as Today shows them. */
     private suspend fun importedByDay(profile: UserProfileEntity, tz: TimeZone): Map<LocalDate, List<WorkoutView>> =
