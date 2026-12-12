@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -363,16 +363,20 @@ fun AddSetsSheet(
                     enabled = !saving && !reading && (keep.isNotEmpty() || hadSaved),
                     colors = ButtonDefaults.buttonColors(containerColor = colors.primaryAccent, contentColor = Color.White),
                     shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth().height(48.dp)
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
                 ) {
-                    Text(
-                        when {
-                            keep.isEmpty() && hadSaved -> if (standalone) "Delete this workout" else "Remove sets"
-                            keep.isEmpty() -> "Save"
-                            else -> "Save · ${WorkoutSets.summary(keep)}"
-                        },
-                        fontWeight = FontWeight.Bold
-                    )
+                    // Two lines, so the totals never get cut off.
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            when {
+                                keep.isEmpty() && hadSaved -> if (standalone) "Delete this workout" else "Remove sets"
+                                else -> "Save"
+                            },
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 16.sp
+                        )
+                        if (keep.isNotEmpty()) Text(WorkoutSets.summary(keep), fontSize = 12.sp, maxLines = 1)
+                    }
                 }
             }
         }

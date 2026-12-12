@@ -9,14 +9,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -27,7 +24,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -236,23 +232,14 @@ private fun WorkoutSetsLine(workout: WorkoutView) {
 }
 
 /**
- * "Log a gym workout": sets, reps and weights without any watch or tracker. Saved as its own
- * workout, starting now.
+ * "Log gym sets": sets, reps and weights without any watch or tracker, saved as its own workout
+ * starting now. Returns what opens the sheet, or null where sets can't be logged.
  */
 @Composable
-fun LogGymWorkoutButton() {
-    val service = LocalStrengthSets.current ?: return
+fun rememberGymWorkoutLauncher(): (() -> Unit)? {
+    val service = LocalStrengthSets.current ?: return null
     val logs by remember(service) { service.logs }.collectAsState(initial = emptyList())
     var openAt by remember { mutableStateOf<Long?>(null) }
-    OutlinedButton(
-        onClick = { openAt = Now.millis() },
-        shape = RoundedCornerShape(12.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Icon(Icons.Default.FitnessCenter, contentDescription = null, tint = SuperfitTheme.colors.primaryAccent, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(8.dp))
-        Text("Log a gym workout", color = SuperfitTheme.colors.primaryAccent, fontWeight = FontWeight.SemiBold)
-    }
     openAt?.let { start ->
         AddSetsSheet(
             service = service,
@@ -265,6 +252,7 @@ fun LogGymWorkoutButton() {
             standalone = true
         )
     }
+    return { openAt = Now.millis() }
 }
 
 /**

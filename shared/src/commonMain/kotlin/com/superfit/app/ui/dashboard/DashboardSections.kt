@@ -768,7 +768,6 @@ fun ActivityPerformanceCard(
                 }
             }
         }
-        if (!yesterday) LogGymWorkoutButton()
     }
 }
 
