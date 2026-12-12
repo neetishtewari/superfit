@@ -320,6 +320,7 @@ fun DayBalanceCard(
                                     fontSize = 12.sp,
                                     color = ThemeTextTertiary
                                 )
+                                com.superfit.app.ui.dashboard.LoggedWorkoutSetsLine(entry)
                             }
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -512,6 +513,7 @@ fun DayBalanceCard(
                     )
                 }
             }
+            com.superfit.app.ui.strength.MissedWorkoutSection(summary.date)
         }
     }
 }

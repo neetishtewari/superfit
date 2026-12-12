@@ -12,6 +12,7 @@ import com.superfit.app.domain.ReadSets
 import com.superfit.app.domain.StrengthCatalog
 import com.superfit.app.domain.StrengthLog
 import com.superfit.app.domain.StrengthSetsReader
+import com.superfit.app.domain.WorkoutParser
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -62,6 +63,28 @@ class StrengthSetsService(
             )
         )
         if (replacing.isEmpty()) UsageEvents.strengthSetsSaved("$how-no-watch")
+    }
+
+    /**
+     * A workout typed for a past day ("30 min run"): read by the AI like the workout mic, saved at
+     * [at]. Returns what was saved, or null when it wasn't a workout or the AI couldn't be reached.
+     */
+    suspend fun addTypedWorkout(text: String, at: Long): String? {
+        val result = runCatching { WorkoutParser().parseWorkoutInput(text) }.getOrNull() ?: return null
+        if (result.workoutText.equals("invalid", ignoreCase = true)) return null
+        log.addWorkoutEntry(
+            WorkoutEntryEntity(
+                description = result.workoutText,
+                caloriesBurned = result.caloriesBurned,
+                workoutType = result.workoutType,
+                setsCount = result.setsCount,
+                repsCount = result.repsCount,
+                timestamp = at,
+                difficultyRating = "JUST_RIGHT"
+            )
+        )
+        UsageEvents.workoutLogged()
+        return result.workoutText
     }
 
     companion object {
