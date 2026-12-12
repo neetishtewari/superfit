@@ -199,7 +199,7 @@ object StrengthDefaults {
      */
     fun usual(history: List<PastStrength>, before: Long, limit: Int = 3): List<List<LoggedExercise>> {
         val past = history.filter { it.start < before && it.exercises.isNotEmpty() }.sortedByDescending { it.start }
-        val byMix = past.groupBy { p -> p.exercises.map { StrengthCatalog.key(it.name) }.toSortedSet().joinToString("|") }
+        val byMix = past.groupBy { p -> p.exercises.map { StrengthCatalog.key(it.name) }.distinct().sorted().joinToString("|") }
         val ordered = byMix.values.sortedWith(compareByDescending<List<PastStrength>> { it.size }.thenByDescending { it.first().start })
         val last = past.firstOrNull()
         val mixes = (listOfNotNull(last) + ordered.map { it.first() }).distinctBy { it.start }
