@@ -99,6 +99,26 @@ object StrengthLog {
         }
     }
 
+    /** "Bench press, Push-ups and Chest fly", "Bench press, Push-ups and 3 more". */
+    fun title(exercises: List<LoggedExercise>): String {
+        val names = exercises.map { it.name }
+        return when {
+            names.size <= 1 -> names.firstOrNull() ?: "Gym workout"
+            names.size <= 3 -> names.dropLast(1).joinToString(", ") + " and " + names.last()
+            else -> names.take(2).joinToString(", ") + " and ${names.size - 2} more"
+        }
+    }
+
+    /** Used for the calorie estimate when no weight is known. */
+    const val DEFAULT_BODY_KG = 70.0
+
+    /**
+     * Rough calories for a gym session logged without a watch: about 2 minutes per set with its
+     * rest, at 3.5 METs (resistance training, multiple exercises, 8 to 15 reps; 2024 Adult
+     * Compendium of Physical Activities). kcal = METs x kg x hours.
+     */
+    fun estimateKcal(sets: Int, bodyKg: Double): Double = (3.5 * bodyKg * (sets * 2.0 / 60.0)).roundToInt().toDouble()
+
     /** 7 -> "7", 7.5 -> "7.5", 22.25 -> "22.3" */
     fun kgText(kg: Double): String {
         val tenths = (kg * 10).roundToInt()
@@ -112,46 +132,86 @@ object StrengthLog {
  * person's own past exercises.
  */
 object StrengthCatalog {
-    data class Entry(val name: String, val area: BodyArea, val kind: WeightKind)
+    /** [dumbbells]: can also be done with two dumbbells, so it starts at the person's own dumbbell weight. */
+    data class Entry(val name: String, val area: BodyArea, val kind: WeightKind, val dumbbells: Boolean = false)
 
     val ALL: List<Entry> = listOf(
-        Entry("Bench press", BodyArea.UPPER, WeightKind.TOTAL),
+        Entry("Bench press", BodyArea.UPPER, WeightKind.TOTAL, dumbbells = true),
         Entry("Push-ups", BodyArea.UPPER, WeightKind.BODY),
-        Entry("Shoulder press", BodyArea.UPPER, WeightKind.PAIR),
-        Entry("Dumbbell curl", BodyArea.UPPER, WeightKind.PAIR),
-        Entry("Lateral raise", BodyArea.UPPER, WeightKind.PAIR),
-        Entry("Front raise", BodyArea.UPPER, WeightKind.PAIR),
-        Entry("Dumbbell row", BodyArea.UPPER, WeightKind.TOTAL),
+        Entry("Shoulder press", BodyArea.UPPER, WeightKind.PAIR, dumbbells = true),
+        Entry("Dumbbell curl", BodyArea.UPPER, WeightKind.PAIR, dumbbells = true),
+        Entry("Hammer curl", BodyArea.UPPER, WeightKind.PAIR, dumbbells = true),
+        Entry("Lateral raise", BodyArea.UPPER, WeightKind.PAIR, dumbbells = true),
+        Entry("Front raise", BodyArea.UPPER, WeightKind.PAIR, dumbbells = true),
+        Entry("Dumbbell row", BodyArea.UPPER, WeightKind.TOTAL, dumbbells = true),
         Entry("Lat pulldown", BodyArea.UPPER, WeightKind.TOTAL),
         Entry("Pull-ups", BodyArea.UPPER, WeightKind.BODY),
-        Entry("Triceps extension", BodyArea.UPPER, WeightKind.TOTAL),
+        Entry("Chin-ups", BodyArea.UPPER, WeightKind.BODY),
+        Entry("Triceps extension", BodyArea.UPPER, WeightKind.TOTAL, dumbbells = true),
+        Entry("Triceps kickback", BodyArea.UPPER, WeightKind.PAIR, dumbbells = true),
+        Entry("Triceps pushdown", BodyArea.UPPER, WeightKind.TOTAL),
         Entry("Triceps dips", BodyArea.UPPER, WeightKind.BODY),
-        Entry("Chest fly", BodyArea.UPPER, WeightKind.PAIR),
+        Entry("Chest fly", BodyArea.UPPER, WeightKind.PAIR, dumbbells = true),
+        Entry("Incline bench press", BodyArea.UPPER, WeightKind.TOTAL, dumbbells = true),
+        Entry("Chest press machine", BodyArea.UPPER, WeightKind.TOTAL),
+        Entry("Pec deck", BodyArea.UPPER, WeightKind.TOTAL),
         Entry("Barbell shoulder press", BodyArea.UPPER, WeightKind.TOTAL),
+        Entry("Arnold press", BodyArea.UPPER, WeightKind.PAIR, dumbbells = true),
+        Entry("Shrugs", BodyArea.UPPER, WeightKind.PAIR, dumbbells = true),
+        Entry("Upright row", BodyArea.UPPER, WeightKind.TOTAL, dumbbells = true),
+        Entry("Rear delt fly", BodyArea.UPPER, WeightKind.PAIR, dumbbells = true),
+        Entry("Barbell curl", BodyArea.UPPER, WeightKind.TOTAL),
+        Entry("Barbell row", BodyArea.UPPER, WeightKind.TOTAL),
         Entry("Seated row", BodyArea.UPPER, WeightKind.TOTAL),
+        Entry("Face pull", BodyArea.UPPER, WeightKind.TOTAL),
         Entry("Squats", BodyArea.LOWER, WeightKind.BODY),
+        Entry("Goblet squat", BodyArea.LOWER, WeightKind.TOTAL),
         Entry("Barbell squat", BodyArea.LOWER, WeightKind.TOTAL),
-        Entry("Lunges", BodyArea.LOWER, WeightKind.BODY),
-        Entry("Deadlift", BodyArea.LOWER, WeightKind.TOTAL),
+        Entry("Lunges", BodyArea.LOWER, WeightKind.BODY, dumbbells = true),
+        Entry("Bulgarian split squat", BodyArea.LOWER, WeightKind.BODY, dumbbells = true),
+        Entry("Deadlift", BodyArea.LOWER, WeightKind.TOTAL, dumbbells = true),
+        Entry("Romanian deadlift", BodyArea.LOWER, WeightKind.TOTAL, dumbbells = true),
         Entry("Leg press", BodyArea.LOWER, WeightKind.TOTAL),
         Entry("Leg curl", BodyArea.LOWER, WeightKind.TOTAL),
         Entry("Leg extension", BodyArea.LOWER, WeightKind.TOTAL),
         Entry("Hip thrust", BodyArea.LOWER, WeightKind.TOTAL),
-        Entry("Calf raise", BodyArea.LOWER, WeightKind.BODY),
-        Entry("Step-ups", BodyArea.LOWER, WeightKind.BODY),
+        Entry("Calf raise", BodyArea.LOWER, WeightKind.BODY, dumbbells = true),
+        Entry("Step-ups", BodyArea.LOWER, WeightKind.BODY, dumbbells = true),
         Entry("Glute bridge", BodyArea.LOWER, WeightKind.BODY),
+        Entry("Hip abduction", BodyArea.LOWER, WeightKind.TOTAL),
+        Entry("Wall sit", BodyArea.LOWER, WeightKind.BODY),
         Entry("Crunches", BodyArea.CORE, WeightKind.BODY),
         Entry("Sit-ups", BodyArea.CORE, WeightKind.BODY),
         Entry("Plank", BodyArea.CORE, WeightKind.BODY),
+        Entry("Side plank", BodyArea.CORE, WeightKind.BODY),
         Entry("Leg raises", BodyArea.CORE, WeightKind.BODY),
+        Entry("Hanging leg raise", BodyArea.CORE, WeightKind.BODY),
         Entry("Russian twist", BodyArea.CORE, WeightKind.BODY),
+        Entry("Bicycle crunch", BodyArea.CORE, WeightKind.BODY),
+        Entry("Dead bug", BodyArea.CORE, WeightKind.BODY),
+        Entry("Cable crunch", BodyArea.CORE, WeightKind.TOTAL),
         Entry("Mountain climbers", BodyArea.CORE, WeightKind.BODY),
         Entry("Back extension", BodyArea.CORE, WeightKind.BODY),
         Entry("Burpees", BodyArea.FULL, WeightKind.BODY),
         Entry("Kettlebell swing", BodyArea.FULL, WeightKind.TOTAL),
         Entry("Jumping jacks", BodyArea.FULL, WeightKind.BODY),
-        Entry("Clean and press", BodyArea.FULL, WeightKind.TOTAL)
+        Entry("Clean and press", BodyArea.FULL, WeightKind.TOTAL),
+        Entry("Thrusters", BodyArea.FULL, WeightKind.PAIR, dumbbells = true),
+        Entry("Farmer's walk", BodyArea.FULL, WeightKind.PAIR, dumbbells = true),
+        Entry("Box jumps", BodyArea.FULL, WeightKind.BODY),
+        Entry("Skipping", BodyArea.FULL, WeightKind.BODY)
     )
+
+    /** Catalog and own exercises whose name contains [query] (loosely), best matches first. */
+    fun search(query: String, own: List<String>): List<String> {
+        val q = key(query)
+        if (q.isBlank()) return emptyList()
+        val words = query.lowercase().split(' ', '-').filter { it.isNotBlank() }
+        return (own + ALL.map { it.name })
+            .distinctBy { key(it) }
+            .filter { n -> key(n).contains(q) || words.all { w -> n.lowercase().contains(w) } }
+            .sortedBy { n -> if (key(n).startsWith(q)) 0 else 1 }
+    }
 
     /** Catalog exercises for [area]; Full body lists the full-body ones first, then one of each area. */
     fun forArea(area: BodyArea): List<Entry> = when (area) {

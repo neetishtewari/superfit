@@ -112,4 +112,66 @@ class StrengthSetsTest {
         assertTrue(WorkoutSets.forWorkout(listOf(1_000_000L, 5_000_000L), 1_060_000L) { it } == 1_000_000L)
         assertNull(WorkoutSets.forWorkout(listOf(1_000_000L), 1_500_000L) { it })
     }
+
+    @Test
+    fun ownDumbbellsAreTheDefault() {
+        val history = listOf(PastStrength(1L, listOf(curls)))
+        assertEquals(7.0, StrengthDefaults.dumbbellKg(emptyList(), history))
+        assertEquals(9.0, StrengthDefaults.dumbbellKg(listOf(curls.copy(kg = 9.0)), history), "this workout's change wins")
+
+        // Never done before, can be done with dumbbells: starts at their dumbbells, with 3 x 10.
+        val raise = StrengthDefaults.fresh("Lateral raise", null, emptyList(), history, 10L, 7.0)
+        assertEquals(WeightKind.PAIR, raise.kind)
+        assertEquals(7.0, raise.kg)
+        assertEquals(StrengthDefaults.FIRST_SETS, raise.sets)
+
+        // A new one copies the sets of the card above it (4 x 30 for both).
+        val pushUps = StrengthDefaults.fresh("Push-ups", null, listOf(curls.copy(sets = listOf(30, 30, 30, 30))), emptyList(), 10L, 7.0)
+        assertEquals(listOf(30, 30, 30, 30), pushUps.sets)
+        assertEquals(WeightKind.BODY, pushUps.kind, "push-ups aren't done with dumbbells")
+
+        // Done before: as last time.
+        assertEquals(curls, StrengthDefaults.fresh("dumbbell curls", null, emptyList(), history, 10L, 8.0))
+    }
+
+    @Test
+    fun spokenExercisesTakeTheSameWeightUnlessSaid() {
+        val history = listOf(PastStrength(1L, listOf(curls)))
+        val read = ReadSets(
+            emptySet(),
+            listOf(LoggedExercise("Shoulder press", BodyArea.UPPER, sets = listOf(12, 12)), LoggedExercise("Lunges", BodyArea.LOWER, sets = listOf(20))),
+            noWeightSaid = setOf(StrengthCatalog.key("Shoulder press"))
+        )
+        val merged = AddSetsEdits.merge(emptyList(), read, emptyList(), history, 10L, null)
+        assertEquals(WeightKind.PAIR, merged[0].kind)
+        assertEquals(7.0, merged[0].kg)
+        assertEquals(WeightKind.BODY, merged[1].kind, "said as body weight, kept")
+    }
+
+    @Test
+    fun usualWorkoutsLastFirstThenMostRepeated() {
+        val bench = LoggedExercise("Bench press", BodyArea.UPPER, WeightKind.TOTAL, 40.0, listOf(10))
+        val legs = LoggedExercise("Squats", BodyArea.LOWER, sets = listOf(20))
+        val history = listOf(PastStrength(1L, listOf(bench, curls)), PastStrength(2L, listOf(curls, bench)), PastStrength(3L, listOf(legs)))
+        val usual = StrengthDefaults.usual(history, 10L)
+        assertEquals(listOf(legs), usual[0])
+        assertEquals(2, usual.size)
+        assertEquals(listOf(curls, bench), usual[1], "newest copy of the repeated mix")
+    }
+
+    @Test
+    fun searchFindsCatalogAndOwn() {
+        assertTrue(StrengthCatalog.search("incline", emptyList()).contains("Incline bench press"))
+        assertEquals("Zottman curl", StrengthCatalog.search("zottman", listOf("Zottman curl")).first())
+        assertTrue(StrengthCatalog.search("", emptyList()).isEmpty())
+    }
+
+    @Test
+    fun evenSetsAndTitles() {
+        assertTrue(AddSetsEdits.even(listOf(12, 12)))
+        assertTrue(!AddSetsEdits.even(listOf(12, 10)))
+        assertEquals(listOf(30, 30, 30, 30), AddSetsEdits.evenSets(4, 30))
+        assertEquals("Bench press, Push-ups and 2 more", StrengthLog.title(listOf(curls, curls, curls, curls).mapIndexed { i, e -> e.copy(name = listOf("Bench press", "Push-ups", "Curl", "Row")[i]) }))
+        assertEquals(98.0, StrengthLog.estimateKcal(8, 105.0))
+    }
 }

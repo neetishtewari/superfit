@@ -729,6 +729,7 @@ fun ActivityPerformanceCard(
                                 fontSize = 12.sp,
                                 color = ThemeTextTertiary
                             )
+                            LoggedWorkoutSetsLine(entry)
                         }
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -767,6 +768,7 @@ fun ActivityPerformanceCard(
                 }
             }
         }
+        if (!yesterday) LogGymWorkoutButton()
     }
 }
 

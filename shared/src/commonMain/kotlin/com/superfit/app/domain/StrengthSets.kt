@@ -3,7 +3,13 @@ package com.superfit.app.domain
 import com.superfit.app.json.JSONObject
 
 /** What the AI read from the words: body areas named, and any exercises with their sets. */
-data class ReadSets(val areas: Set<BodyArea>, val exercises: List<LoggedExercise>, val sameAsLast: Boolean = false)
+data class ReadSets(
+    val areas: Set<BodyArea>,
+    val exercises: List<LoggedExercise>,
+    val sameAsLast: Boolean = false,
+    /** Names (StrengthCatalog.key) of exercises said without any weight or equipment. */
+    val noWeightSaid: Set<String> = emptySet()
+)
 
 /**
  * Reads typed or spoken words ("upper body, curls 3x12 with two 7 kg dumbbells") into exercises,
@@ -26,9 +32,13 @@ object StrengthSetsReader {
           area: "upper", "lower", "core" or "full".
           sets: reps of each set. "3x12" or "3 sets of 12" = [12,12,12]. "12, 10, 8" = [12,10,8].
           If only a total is said ("50 push-ups"), one set with that number. If no reps are said, [].
+          Sets and reps said once for several exercises apply to each of them: "4 sets of 30 bench
+          press and push-ups" = both [30,30,30,30]. A weight said once applies to each exercise
+          named with it.
           kind: "pair" for two dumbbells or kettlebells ("two 7 kg dumbbells", "7 kg each hand"),
-          "total" for a bar, machine or a single weight ("40 kg bench"), "body" for no weight,
-          "band" for a resistance band.
+          "total" for a bar, machine or a single weight ("40 kg bench"), "body" when they say it was
+          with body weight only, "band" for a resistance band, "" when they said nothing about
+          weight or equipment for it.
           kg: the number of kilograms (each one for "pair"). Pounds: convert to kg. 0 when none.
           band: "light", "medium" or "heavy" for a band, else "".
     """.trimIndent()
@@ -41,11 +51,14 @@ object StrengthSetsReader {
         val o = runCatching { JSONObject(clean) }.getOrNull() ?: return ReadSets(emptySet(), emptyList())
         val areas = o.optJSONArray("areas")?.let { a -> (0 until a.length()).mapNotNull { BodyArea.of(a.optString(it)) } }.orEmpty().toSet()
         val list = o.optJSONArray("exercises")
+        val noWeight = mutableSetOf<String>()
         val exercises = (0 until (list?.length() ?: 0)).mapNotNull { i ->
             val e = list!!.optJSONObject(i) ?: return@mapNotNull null
             val name = e.optString("name").trim().ifBlank { return@mapNotNull null }
             val sets = e.optJSONArray("sets")?.let { a -> (0 until a.length()).map { a.optInt(it, 0) }.filter { it in 1..500 } }.orEmpty()
-            val kind = WeightKind.of(e.optString("kind")) ?: WeightKind.BODY
+            val saidKind = WeightKind.of(e.optString("kind"))
+            if (saidKind == null) noWeight += StrengthCatalog.key(name)
+            val kind = saidKind ?: WeightKind.BODY
             val kg = e.optDouble("kg", 0.0).takeIf { it > 0 && it < 1000 && (kind == WeightKind.PAIR || kind == WeightKind.TOTAL) }
             LoggedExercise(
                 name = name,
@@ -56,7 +69,7 @@ object StrengthSetsReader {
                 band = e.optString("band").trim().lowercase().takeIf { kind == WeightKind.BAND && it in BANDS }
             )
         }
-        return ReadSets(areas, exercises, o.optBoolean("sameAsLast", false))
+        return ReadSets(areas, exercises, o.optBoolean("sameAsLast", false), noWeight)
     }
 
     val BANDS = listOf("light", "medium", "heavy")
@@ -121,6 +134,76 @@ object StrengthProgress {
             .filter { StrengthCatalog.key(it.name) !in known }
             .map { LoggedExercise(name = it.name, area = it.area, kind = it.kind) }
         return mine + catalog
+    }
+}
+
+/**
+ * Sensible starting numbers so the person types as little as possible: their own dumbbell
+ * weight for anything that can be done with dumbbells, their own last weight for an exercise
+ * they've done before, and the sets of the exercise above for a new one.
+ */
+object StrengthDefaults {
+    /** Sets used when nothing better is known: 3 x 10. */
+    val FIRST_SETS = listOf(10, 10, 10)
+
+    /**
+     * The weight of the person's own dumbbells: the newest one in this workout's list, else the
+     * newest they used before. Null until they have entered one.
+     */
+    fun dumbbellKg(current: List<LoggedExercise>, history: List<PastStrength>): Double? =
+        current.lastOrNull { it.kind == WeightKind.PAIR && it.kg != null }?.kg
+            ?: history.sortedByDescending { it.start }.firstNotNullOfOrNull { p -> p.exercises.lastOrNull { it.kind == WeightKind.PAIR && it.kg != null }?.kg }
+
+    /**
+     * A new card for [name]: as it was last time when done before; otherwise the catalog's way
+     * (dumbbells at the person's own weight when it can be done with them), with the sets of the
+     * card above it, or 3 x 10.
+     */
+    fun fresh(name: String, area: BodyArea?, current: List<LoggedExercise>, history: List<PastStrength>, before: Long, dumbbellKg: Double?): LoggedExercise {
+        val sets = current.lastOrNull { it.sets.isNotEmpty() }?.sets ?: FIRST_SETS
+        StrengthProgress.lastTime(name, history, before)?.let { last ->
+            return withDumbbells(last.copy(sets = last.sets.ifEmpty { sets }), dumbbellKg)
+        }
+        val entry = StrengthCatalog.find(name)
+        val base = LoggedExercise(name = entry?.name ?: name.trim().replaceFirstChar { it.uppercase() }, area = area ?: entry?.area, kind = entry?.kind ?: WeightKind.BODY, sets = sets)
+        return if (entry?.dumbbells == true && dumbbellKg != null) base.copy(kind = WeightKind.PAIR, kg = dumbbellKg) else withDumbbells(base, dumbbellKg)
+    }
+
+    /** Dumbbells with no weight yet take the person's own. */
+    fun withDumbbells(e: LoggedExercise, dumbbellKg: Double?): LoggedExercise =
+        if (e.kind == WeightKind.PAIR && e.kg == null && dumbbellKg != null) e.copy(kg = dumbbellKg) else e
+
+    /**
+     * Fills what wasn't said for an exercise read from words: no weight said = as last time, or
+     * the person's dumbbells when it can be done with them; dumbbells without a number = their own.
+     */
+    fun fillRead(e: LoggedExercise, noWeightSaid: Boolean, history: List<PastStrength>, before: Long, dumbbellKg: Double?): LoggedExercise {
+        if (!noWeightSaid) {
+            val last = StrengthProgress.lastTime(e.name, history, before)
+            val kg = e.kg ?: if (e.kind == WeightKind.TOTAL && last?.kind == WeightKind.TOTAL) last.kg else null
+            return withDumbbells(e.copy(kg = kg), dumbbellKg)
+        }
+        val last = StrengthProgress.lastTime(e.name, history, before)
+        if (last != null) return withDumbbells(e.copy(kind = last.kind, kg = last.kg, band = last.band), dumbbellKg)
+        val entry = StrengthCatalog.find(e.name)
+        return when {
+            entry?.dumbbells == true && dumbbellKg != null -> e.copy(kind = WeightKind.PAIR, kg = dumbbellKg)
+            entry != null -> withDumbbells(e.copy(kind = entry.kind), dumbbellKg)
+            else -> e
+        }
+    }
+
+    /**
+     * Workouts the person does often, each as it was last done: the last one first, then the
+     * most repeated other mixes of exercises. Up to [limit].
+     */
+    fun usual(history: List<PastStrength>, before: Long, limit: Int = 3): List<List<LoggedExercise>> {
+        val past = history.filter { it.start < before && it.exercises.isNotEmpty() }.sortedByDescending { it.start }
+        val byMix = past.groupBy { p -> p.exercises.map { StrengthCatalog.key(it.name) }.toSortedSet().joinToString("|") }
+        val ordered = byMix.values.sortedWith(compareByDescending<List<PastStrength>> { it.size }.thenByDescending { it.first().start })
+        val last = past.firstOrNull()
+        val mixes = (listOfNotNull(last) + ordered.map { it.first() }).distinctBy { it.start }
+        return mixes.take(limit).map { it.exercises }
     }
 }
 

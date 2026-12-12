@@ -4,6 +4,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import com.superfit.app.data.LogRepository
 import com.superfit.app.data.StrengthLogEntity
 import com.superfit.app.data.UsageEvents
+import com.superfit.app.data.WorkoutEntryEntity
 import com.superfit.app.domain.Ai
 import com.superfit.app.domain.LoggedExercise
 import com.superfit.app.domain.PastStrength
@@ -35,6 +36,31 @@ class StrengthSetsService(
     suspend fun save(start: Long, end: Long, exercises: List<LoggedExercise>, how: String) {
         log.saveStrengthLog(start, end, exercises)
         if (StrengthLog.cleaned(exercises).isNotEmpty()) UsageEvents.strengthSetsSaved(how)
+    }
+
+    /**
+     * Saves a gym workout logged without any tracker: the sets, plus a workout entry so it shows
+     * with the day's workouts, in History and the recap. [replacing] is the entry being edited;
+     * an empty list deletes it.
+     */
+    suspend fun saveStandalone(start: Long, exercises: List<LoggedExercise>, how: String, replacing: WorkoutEntryEntity?) {
+        val kept = StrengthLog.cleaned(exercises)
+        replacing?.let { log.deleteWorkoutEntry(it) }
+        log.saveStrengthLog(start, start, kept)
+        if (kept.isEmpty()) return
+        val sets = StrengthLog.totalSets(kept)
+        val bodyKg = log.getProfile()?.weightKg?.takeIf { it > 0 } ?: StrengthLog.DEFAULT_BODY_KG
+        log.addWorkoutEntry(
+            WorkoutEntryEntity(
+                description = StrengthLog.title(kept),
+                caloriesBurned = StrengthLog.estimateKcal(sets, bodyKg),
+                workoutType = "Strength",
+                setsCount = sets,
+                repsCount = (StrengthLog.totalReps(kept).toDouble() / sets).toInt().coerceAtLeast(1),
+                timestamp = start
+            )
+        )
+        if (replacing == null) UsageEvents.strengthSetsSaved("$how-no-watch")
     }
 
     companion object {

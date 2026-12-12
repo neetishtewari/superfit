@@ -160,6 +160,8 @@ class LogRepository(
     suspend fun deleteWorkoutEntry(entry: WorkoutEntryEntity) {
         db.workoutDao().deleteEntry(entry)
         backup.deleteWorkout(entry)
+        // A gym workout logged without a watch keeps its sets under the same start: they go too.
+        if (entry.workoutType == "Strength") saveStrengthLog(entry.timestamp, entry.timestamp, emptyList())
     }
 
     suspend fun getAllWorkoutEntries(): List<WorkoutEntryEntity> = db.workoutDao().getAllEntries()

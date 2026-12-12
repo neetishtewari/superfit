@@ -9,11 +9,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -24,6 +27,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -41,6 +45,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.superfit.app.data.Now
+import com.superfit.app.data.WorkoutEntryEntity
 import com.superfit.app.domain.LocalFormat
 import com.superfit.app.domain.StrengthLog
 import com.superfit.app.domain.WorkoutSets
@@ -226,6 +231,77 @@ private fun WorkoutSetsLine(workout: WorkoutView) {
             saved = saved,
             history = StrengthSetsService.history(logs),
             onDismiss = { open = false }
+        )
+    }
+}
+
+/**
+ * "Log a gym workout": sets, reps and weights without any watch or tracker. Saved as its own
+ * workout, starting now.
+ */
+@Composable
+fun LogGymWorkoutButton() {
+    val service = LocalStrengthSets.current ?: return
+    val logs by remember(service) { service.logs }.collectAsState(initial = emptyList())
+    var openAt by remember { mutableStateOf<Long?>(null) }
+    OutlinedButton(
+        onClick = { openAt = Now.millis() },
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Icon(Icons.Default.FitnessCenter, contentDescription = null, tint = SuperfitTheme.colors.primaryAccent, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(8.dp))
+        Text("Log a gym workout", color = SuperfitTheme.colors.primaryAccent, fontWeight = FontWeight.SemiBold)
+    }
+    openAt?.let { start ->
+        AddSetsSheet(
+            service = service,
+            workoutStart = start,
+            workoutEnd = start,
+            title = "Today ${timeOf(start)}",
+            saved = emptyList(),
+            history = StrengthSetsService.history(logs),
+            onDismiss = { openAt = null },
+            standalone = true
+        )
+    }
+}
+
+/**
+ * Under a gym workout logged without a watch: its sets ("312 reps · 18 sets · 5 exercises · Edit"),
+ * which opens them to change. Nothing for workouts logged by voice before sets existed.
+ */
+@Composable
+fun LoggedWorkoutSetsLine(entry: WorkoutEntryEntity) {
+    val service = LocalStrengthSets.current ?: return
+    if (entry.workoutType != "Strength") return
+    val logs by remember(service) { service.logs }.collectAsState(initial = emptyList())
+    val mine = logs.firstOrNull { it.workoutStart == entry.timestamp } ?: return
+    val saved = StrengthLog.decode(mine.exercises)
+    if (saved.isEmpty()) return
+    var open by remember { mutableStateOf(false) }
+    Text(
+        text = WorkoutSets.summary(saved) + " · Edit",
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Bold,
+        color = SuperfitTheme.colors.primaryAccent,
+        modifier = Modifier
+            .padding(top = 4.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .clickable { open = true }
+            .padding(vertical = 4.dp)
+    )
+    if (open) {
+        AddSetsSheet(
+            service = service,
+            workoutStart = entry.timestamp,
+            workoutEnd = entry.timestamp,
+            title = dayAndTimeOf(entry.timestamp),
+            saved = saved,
+            history = StrengthSetsService.history(logs),
+            onDismiss = { open = false },
+            standalone = true,
+            entry = entry
         )
     }
 }
