@@ -89,4 +89,21 @@ class WorkoutPlansTest {
         val noWeight = listOf(PastStrength(1L, listOf(curl.copy(kg = null))), PastStrength(2L, listOf(curl.copy(kg = null))))
         assertTrue(!StrengthProgress.earned("Dumbbell curl", noWeight, 10L))
     }
+
+    @Test
+    fun typedWorkoutsAreReadOnThePhone() {
+        assertEquals(QuickLog.Typed("walk", 30), QuickLog.read("30 min walk"))
+        assertEquals(QuickLog.Typed("badminton", 90), QuickLog.read("badminton for 1 hour 30 min"))
+        assertEquals(QuickLog.Typed("yoga", null), QuickLog.read("yoga"))
+        assertTrue(QuickLog.hasSets("3 sets of 12 squats"))
+        assertTrue(QuickLog.hasSets("bench 4x10"))
+        assertTrue(!QuickLog.hasSets("30 min walk"))
+        assertEquals(WorkoutKind.CARDIO, QuickLog.kindOf("Evening walk"))
+        assertEquals(WorkoutKind.SPORT, QuickLog.kindOf("badminton"))
+        assertEquals(WorkoutKind.STRETCH, QuickLog.kindOf("yoga"))
+        assertEquals(WorkoutKind.HYBRID, QuickLog.kindOf("Hyrox class"))
+        assertEquals(WorkoutKind.STRENGTH, QuickLog.kindOf("push day"))
+        // 3.5 METs for a walk x 70 kg x half an hour
+        assertEquals(123.0, QuickLog.kcal("walk", Felt.MEDIUM, 30, 70.0))
+    }
 }

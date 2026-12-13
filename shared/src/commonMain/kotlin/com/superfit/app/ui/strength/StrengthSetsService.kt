@@ -108,6 +108,37 @@ class StrengthSetsService(
         UsageEvents.workoutLogged("quick")
     }
 
+    /**
+     * The simplest log: what they typed or said ("walk", "badminton"), the minutes and how it felt.
+     * The kind and rough calories come from the words; tapping twice within two minutes logs it once.
+     */
+    suspend fun logTyped(start: Long, what: String, minutes: Int, felt: Felt) {
+        val description = "$minutes min ${what.trim().replaceFirstChar { it.lowercase() }}"
+        if (log.getAllWorkoutEntries().any { it.description == description && abs(it.timestamp - start) < DOUBLE_TAP_MS }) return
+        val bodyKg = log.getProfile()?.weightKg?.takeIf { it > 0 } ?: StrengthLog.DEFAULT_BODY_KG
+        log.addWorkoutEntry(
+            WorkoutEntryEntity(
+                description = description,
+                caloriesBurned = QuickLog.kcal(what, felt, minutes, bodyKg),
+                workoutType = QuickLog.kindOf(what).entryType,
+                setsCount = 0,
+                repsCount = 0,
+                timestamp = start,
+                difficultyRating = felt.rating
+            )
+        )
+        UsageEvents.workoutLogged("typed")
+    }
+
+    /** Names to suggest while typing: the person's saved workouts, then what they logged before, newest first. */
+    suspend fun suggestionNames(now: Long): List<String> {
+        val saved = log.getSavedWorkouts().map { it.name }
+        val past = log.getAllWorkoutEntries().filter { it.timestamp in (now - 90L * DAY_MS)..now }
+            .sortedByDescending { it.timestamp }
+            .map { QuickLog.read(it.description).what.replaceFirstChar { c -> c.uppercase() } }
+        return (saved + past).filter { it.isNotBlank() }.distinctBy { it.lowercase() }
+    }
+
     /** A workout the person logged before, offered again as one tap ("Do it again"). */
     data class Repeat(val entry: WorkoutEntryEntity, val exercises: List<LoggedExercise>, val kind: WorkoutKind) {
         val title: String get() = entry.description.replaceFirstChar { it.uppercase() }

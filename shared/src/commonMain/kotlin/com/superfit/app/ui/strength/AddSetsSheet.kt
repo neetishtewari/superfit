@@ -321,11 +321,14 @@ fun AddSetsSheet(
                 service = service,
                 workoutStart = workoutStart,
                 title = title,
-                tabs = tabs,
                 mostlySitting = mostlySitting,
-                onMore = { k ->
+                onMore = { k, words ->
                     kind = k
                     quick = false
+                    if (words.isNotBlank()) {
+                        text = words
+                        readWords(words, spoken = false)
+                    }
                 },
                 onDone = onDismiss
             )
@@ -733,9 +736,10 @@ private fun PickRow(name: String, sub: String?, added: Boolean = false, onClick:
 }
 
 /**
- * The clean first screen of "Log a workout": the person's recent workouts to do again in one tap,
- * then just what they did, for how long and how it felt. Exercises and recommended workouts are
- * one tap away ([onMore]), so people building the habit never face a busy screen.
+ * The first screen of "Log a workout", kept as simple as possible: one box to type or say what
+ * was done, with the person's own recent workouts suggested under it. A saved or recent workout
+ * logs in one tap. Anything else asks how long, then how it felt, and that's it. Exercises and
+ * recommended workouts sit behind one link at the bottom ([onMore]).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -743,24 +747,57 @@ private fun QuickStart(
     service: StrengthSetsService,
     workoutStart: Long,
     title: String,
-    tabs: List<WorkoutKind>,
     mostlySitting: Boolean,
-    onMore: (WorkoutKind) -> Unit,
+    onMore: (kind: WorkoutKind, text: String) -> Unit,
     onDone: () -> Unit
 ) {
     val colors = SuperfitTheme.colors
     val scope = rememberCoroutineScope()
     var repeats by remember { mutableStateOf<List<StrengthSetsService.Repeat>>(emptyList()) }
-    LaunchedEffect(service) { repeats = service.repeats(Now.millis()) }
-    var kind by remember { mutableStateOf(WorkoutKind.STRENGTH) }
-    var showMore by remember { mutableStateOf(false) }
-    var minutes by remember { mutableStateOf(30) }
-    LaunchedEffect(mostlySitting) { if (mostlySitting) minutes = 15 }
-    var effort by remember { mutableStateOf(Felt.MEDIUM) }
+    var names by remember { mutableStateOf<List<String>>(emptyList()) }
+    val mine by remember(service) { service.savedWorkouts }.collectAsState(initial = emptyList())
+    LaunchedEffect(service) {
+        repeats = service.repeats(Now.millis())
+        names = service.suggestionNames(Now.millis())
+    }
+    var text by remember { mutableStateOf("") }
+    // Asked one at a time once something is entered: how long, then how it felt.
+    var what by remember { mutableStateOf<String?>(null) }
+    var minutes by remember { mutableStateOf<Int?>(null) }
     var saving by remember { mutableStateOf(false) }
-    // Cardio without a watch: what, how long, how far (optional), how it felt.
-    var activity by remember { mutableStateOf(QuickLog.CARDIO.first()) }
-    var km by remember { mutableStateOf("") }
+
+    fun finish(block: suspend () -> Unit) {
+        saving = true
+        scope.launch {
+            block()
+            onDone()
+        }
+    }
+
+    fun submit(words: String) {
+        val w = words.trim()
+        if (w.isEmpty() || saving) return
+        // Their own saved workout, or one of the recent ones: logged as it was, in one tap.
+        WorkoutPlans.named(w, mine) { it.name }?.let {
+            finish { service.logByName(it.name, workoutStart) }
+            return
+        }
+        repeats.firstOrNull { WorkoutPlans.plain(it.entry.description) == WorkoutPlans.plain(w) }?.let { r ->
+            finish { service.repeat(r, workoutStart) }
+            return
+        }
+        // Sets and reps ("3 sets of 12 squats") are read into exercises on the next screen.
+        if (QuickLog.hasSets(w)) {
+            onMore(WorkoutKind.STRENGTH, w)
+            return
+        }
+        val typed = QuickLog.read(w)
+        what = typed.what
+        minutes = typed.minutes
+        text = w
+    }
+
+    val startVoice = LocalVoiceTyping.current("Say what you did, e.g. 30 minute walk") { said -> submit(said) }
 
     Column(
         modifier = Modifier
@@ -774,101 +811,65 @@ private fun QuickStart(
         Text("Log a workout", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
         Text(title, fontSize = 13.sp, color = colors.textSecondary)
 
-        if (repeats.isNotEmpty()) {
-            Text("Do it again", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
-            repeats.forEach { r ->
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(colors.textPrimary.copy(alpha = 0.04f))
-                        .clickable(enabled = !saving) {
-                            saving = true
-                            scope.launch {
-                                service.repeat(r, workoutStart)
-                                onDone()
-                            }
-                        }
-                        .padding(10.dp)
-                ) {
-                    WorkoutKindIcon(r.kind, 32.dp)
-                    Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                        Text(r.title, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary, maxLines = 1)
-                        Text(
-                            if (r.exercises.isNotEmpty()) WorkoutSets.summary(r.exercises) else "~${r.entry.caloriesBurned.toInt()} kcal",
-                            fontSize = 12.sp,
-                            color = colors.textSecondary,
-                            maxLines = 1
-                        )
+        SuperfitField(
+            value = text,
+            onValueChange = {
+                text = it
+                what = null
+                minutes = null
+            },
+            placeholder = { Text("What did you do? e.g. walk, yoga, push day") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { submit(text) }),
+            trailingIcon = {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(end = 6.dp)) {
+                    if (text.isBlank() && startVoice != null) {
+                        MicButton(onClick = startVoice, contentDescription = "Say your workout")
+                    } else if (what == null) {
+                        FieldActionButton(Icons.Default.Check, "Next", enabled = text.isNotBlank(), onClick = { submit(text) })
                     }
-                    Text("Log", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = colors.primaryAccent, modifier = Modifier.padding(horizontal = 8.dp))
-                }
-            }
-            Spacer(Modifier.height(4.dp))
-        }
-
-        Text(if (repeats.isEmpty()) "What did you do?" else "Or something new", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            val shown = if (showMore || kind !in tabs) WorkoutKind.entries else tabs
-            shown.forEach { k -> Pill(k.label, selected = kind == k) { kind = k } }
-            if (shown.size < WorkoutKind.entries.size) Pill("More") { showMore = true }
-        }
-        if (kind == WorkoutKind.CARDIO) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                QuickLog.CARDIO.forEach { a -> Pill(a, selected = activity == a) { activity = a } }
-            }
-        }
-        Text("How long?", fontSize = 12.sp, color = colors.textSecondary)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            QuickLog.MINUTES.forEach { m -> Pill("$m min", selected = minutes == m) { minutes = m } }
-        }
-        if (kind == WorkoutKind.CARDIO) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SuperfitField(
-                    value = km,
-                    onValueChange = { v -> km = v.replace(',', '.').filter { it.isDigit() || it == '.' }.take(5) },
-                    singleLine = true,
-                    placeholder = { Text("km") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
-                    modifier = Modifier.width(110.dp)
-                )
-                Text("Distance (optional)", fontSize = 12.sp, color = colors.textSecondary)
-            }
-        }
-        Text("How did it feel?", fontSize = 12.sp, color = colors.textSecondary)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Felt.entries.forEach { e -> Pill(e.label, selected = effort == e) { effort = e } }
-        }
-        Button(
-            onClick = {
-                saving = true
-                scope.launch {
-                    service.logQuick(
-                        workoutStart,
-                        kind,
-                        minutes,
-                        effort,
-                        activity = if (kind == WorkoutKind.CARDIO) activity else null,
-                        km = if (kind == WorkoutKind.CARDIO) km.toDoubleOrNull()?.takeIf { it > 0 && it < 500 } else null
-                    )
-                    onDone()
                 }
             },
-            enabled = !saving,
-            colors = ButtonDefaults.buttonColors(containerColor = colors.primaryAccent, contentColor = Color.White),
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
-        ) {
-            val what = if (kind == WorkoutKind.CARDIO) activity.lowercase() else kind.label.lowercase()
-            Text("Log it · $minutes min $what", fontWeight = FontWeight.Bold, maxLines = 1)
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        val picked = what
+        if (picked == null) {
+            // The person's own recent workouts first; while typing, the ones that match.
+            val q = text.trim().lowercase()
+            val shown = if (q.isEmpty()) {
+                repeats.map { it.title }
+            } else {
+                names.filter { it.lowercase().contains(q) && !it.equals(text.trim(), ignoreCase = true) }
+            }.take(3)
+            if (shown.isNotEmpty()) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    shown.forEach { n -> Pill(n) { submit(n) } }
+                }
+            }
+        } else {
+            Text("How long?", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val options = (QuickLog.MINUTES + listOfNotNull(minutes)).distinct().sorted()
+                options.forEach { m -> Pill("$m min", selected = minutes == m) { minutes = m } }
+            }
+            val m = minutes
+            if (m != null) {
+                Text("How did it feel?", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Felt.entries.forEach { f -> Pill(f.label) { if (!saving) finish { service.logTyped(workoutStart, picked, m, f) } } }
+                }
+            }
         }
+
+        Spacer(Modifier.height(8.dp))
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(10.dp))
-                .clickable { onMore(kind) }
+                .clickable { onMore(QuickLog.kindOf(what ?: text), "") }
                 .padding(vertical = 10.dp)
         ) {
             Text(

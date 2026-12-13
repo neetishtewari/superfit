@@ -110,9 +110,11 @@ object WorkoutPlans {
     fun collection(name: String): List<WorkoutPlan> = ALL.filter { it.collection == name }
 
     /** METs for a timed exercise, by name; 6 (moderate cardio) when not known. */
-    fun mets(name: String): Double {
+    fun mets(name: String): Double = metsOrNull(name) ?: 6.0
+
+    fun metsOrNull(name: String): Double? {
         val n = name.lowercase()
-        return METS.firstOrNull { (words, _) -> words.any { n.contains(it) } }?.second ?: 6.0
+        return METS.firstOrNull { (words, _) -> words.any { n.contains(it) } }?.second
     }
 
     // Checked in order: more specific words first ("easy run" before "run").
@@ -193,6 +195,42 @@ object QuickLog {
 
     fun kcal(kind: WorkoutKind, effort: Felt, minutes: Int, bodyKg: Double, activity: String? = null): Double =
         kotlin.math.round((activity?.let { mets(it, effort) } ?: mets(kind, effort)) * bodyKg * minutes / 60.0)
+
+    /** Typed or said words ("30 min walk", "badminton for an hour"): what was done and the minutes, if said. */
+    data class Typed(val what: String, val minutes: Int?)
+
+    fun read(text: String): Typed {
+        val t = text.trim()
+        val hours = Regex("""(\d+(?:\.\d+)?)\s*(?:h|hr|hrs|hour|hours)\b""", RegexOption.IGNORE_CASE).find(t)
+        val mins = Regex("""(\d+)\s*(?:m|min|mins|minute|minutes)\b""", RegexOption.IGNORE_CASE).find(t)
+        val minutes = (hours?.groupValues?.get(1)?.toDoubleOrNull()?.let { (it * 60).toInt() } ?: 0) + (mins?.groupValues?.get(1)?.toIntOrNull() ?: 0)
+        var what = t
+        listOfNotNull(hours, mins).forEach { what = what.replace(it.value, " ") }
+        what = what.replace(Regex("""\b(for|of|an|a|did|i|today)\b""", RegexOption.IGNORE_CASE), " ").replace(Regex("\\s+"), " ").trim(' ', ',', '.')
+        return Typed(what.ifBlank { t }, minutes.takeIf { it in 1..600 })
+    }
+
+    /** Words that sound like sets and reps ("3 sets of 12", "4x10") are read into exercises instead. */
+    fun hasSets(text: String): Boolean = Regex("""\b(sets?|reps?)\b|\d+\s*[x×]\s*\d+""", RegexOption.IGNORE_CASE).containsMatchIn(text)
+
+    /** The kind the words suggest: running and walking are cardio, yoga is a stretch, and so on. */
+    fun kindOf(what: String): WorkoutKind {
+        val w = what.lowercase()
+        fun has(vararg words: String) = words.any { w.contains(it) }
+        return when {
+            has("hyrox", "crossfit", "hiit", "circuit", "bootcamp", "hybrid") -> WorkoutKind.HYBRID
+            has("yoga", "stretch", "pilates", "mobility") -> WorkoutKind.STRETCH
+            has("badminton", "football", "soccer", "cricket", "tennis", "basketball", "volleyball", "squash", "pickleball", "golf", "hockey") -> WorkoutKind.SPORT
+            has("run", "jog", "walk", "cycl", "bike", "ride", "swim", "row", "hike", "trek", "skip", "jump rope", "dance", "zumba", "elliptical", "treadmill", "cardio", "stairs") -> WorkoutKind.CARDIO
+            else -> WorkoutKind.STRENGTH
+        }
+    }
+
+    /** Rough kcal for what was typed: by the activity when known, else by its kind, scaled by how it felt. */
+    fun kcal(what: String, felt: Felt, minutes: Int, bodyKg: Double): Double {
+        val m = WorkoutPlans.metsOrNull(what)?.let { it * listOf(0.8, 1.0, 1.2)[felt.ordinal] } ?: mets(kindOf(what), felt)
+        return kotlin.math.round(m * bodyKg * minutes / 60.0)
+    }
 
     /** "30 min strength", "15 min stretch & yoga"; cardio "30 min run", or "5 km run · 30 min". */
     fun description(kind: WorkoutKind, minutes: Int, activity: String? = null, km: Double? = null): String {
