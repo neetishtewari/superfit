@@ -113,6 +113,14 @@ object StrengthProgress {
         return Hint(lastLine, next)
     }
 
+    /**
+     * Next-step nudges ("Try 8 kg") are earned: only once [name] was logged with a weight (or band)
+     * at least twice before [before], so people who don't track weights never see them.
+     */
+    fun earned(name: String, history: List<PastStrength>, before: Long): Boolean =
+        history.filter { it.start < before }
+            .count { past -> past.exercises.any { StrengthCatalog.same(it.name, name) && it.sets.isNotEmpty() && (it.kg != null || it.band != null) } } >= 2
+
     /** Reps times weight, or just reps without a weight. */
     fun score(e: LoggedExercise): Double = e.reps * (e.kgPerRep ?: 1.0)
 

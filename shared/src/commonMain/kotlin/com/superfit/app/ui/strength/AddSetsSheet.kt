@@ -29,7 +29,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Search
@@ -67,7 +66,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.superfit.app.data.Now
 import com.superfit.app.domain.BodyArea
-import com.superfit.app.domain.Effort
+import com.superfit.app.domain.Felt
 import com.superfit.app.domain.LoggedExercise
 import com.superfit.app.domain.PastStrength
 import com.superfit.app.domain.QuickLog
@@ -418,10 +417,6 @@ fun AddSetsSheet(
                         }
                         Text("Recommended for you", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
                         WorkoutPlans.recommended(kind, mostlySitting).forEach { p -> WorkoutChoiceRow(p.name, p.line, kind) { open(p.exercises, p.name, p.kind, null) } }
-                        // Race-style Hyrox sessions stay folded away: found here or by searching "Hyrox".
-                        if (kind == WorkoutKind.HYBRID && !showHyrox) {
-                            WorkoutChoiceRow("${WorkoutPlans.HYROX} workouts", "Race-style: running plus stations", kind) { showHyrox = true }
-                        }
                         if (kind == WorkoutKind.CARDIO) {
                             Text("Or pick one", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -442,7 +437,7 @@ fun AddSetsSheet(
                             ExerciseCard(
                                 exercise = e,
                                 ticked = key !in skipped,
-                                hint = if (e.timed) null else StrengthProgress.hint(e.name, earlier, workoutStart),
+                                hint = if (e.timed || !StrengthProgress.earned(e.name, earlier, workoutStart)) null else StrengthProgress.hint(e.name, earlier, workoutStart),
                                 dumbbellKg = dumbbellKg,
                                 onTick = { skipped = if (key in skipped) skipped - key else skipped + key },
                                 onChange = { changed -> change(i, changed) },
@@ -761,8 +756,11 @@ private fun QuickStart(
     var showMore by remember { mutableStateOf(false) }
     var minutes by remember { mutableStateOf(30) }
     LaunchedEffect(mostlySitting) { if (mostlySitting) minutes = 15 }
-    var effort by remember { mutableStateOf(Effort.MEDIUM) }
+    var effort by remember { mutableStateOf(Felt.MEDIUM) }
     var saving by remember { mutableStateOf(false) }
+    // Cardio without a watch: what, how long, how far (optional), how it felt.
+    var activity by remember { mutableStateOf(QuickLog.CARDIO.first()) }
+    var km by remember { mutableStateOf("") }
 
     Column(
         modifier = Modifier
@@ -816,19 +814,44 @@ private fun QuickStart(
             shown.forEach { k -> Pill(k.label, selected = kind == k) { kind = k } }
             if (shown.size < WorkoutKind.entries.size) Pill("More") { showMore = true }
         }
+        if (kind == WorkoutKind.CARDIO) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                QuickLog.CARDIO.forEach { a -> Pill(a, selected = activity == a) { activity = a } }
+            }
+        }
         Text("How long?", fontSize = 12.sp, color = colors.textSecondary)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             QuickLog.MINUTES.forEach { m -> Pill("$m min", selected = minutes == m) { minutes = m } }
         }
+        if (kind == WorkoutKind.CARDIO) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SuperfitField(
+                    value = km,
+                    onValueChange = { v -> km = v.replace(',', '.').filter { it.isDigit() || it == '.' }.take(5) },
+                    singleLine = true,
+                    placeholder = { Text("km") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+                    modifier = Modifier.width(110.dp)
+                )
+                Text("Distance (optional)", fontSize = 12.sp, color = colors.textSecondary)
+            }
+        }
         Text("How did it feel?", fontSize = 12.sp, color = colors.textSecondary)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Effort.entries.forEach { e -> Pill(e.label, selected = effort == e) { effort = e } }
+            Felt.entries.forEach { e -> Pill(e.label, selected = effort == e) { effort = e } }
         }
         Button(
             onClick = {
                 saving = true
                 scope.launch {
-                    service.logQuick(workoutStart, kind, minutes, effort)
+                    service.logQuick(
+                        workoutStart,
+                        kind,
+                        minutes,
+                        effort,
+                        activity = if (kind == WorkoutKind.CARDIO) activity else null,
+                        km = if (kind == WorkoutKind.CARDIO) km.toDoubleOrNull()?.takeIf { it > 0 && it < 500 } else null
+                    )
                     onDone()
                 }
             },
@@ -837,7 +860,8 @@ private fun QuickStart(
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
         ) {
-            Text("Log it · $minutes min ${kind.label.lowercase()}", fontWeight = FontWeight.Bold, maxLines = 1)
+            val what = if (kind == WorkoutKind.CARDIO) activity.lowercase() else kind.label.lowercase()
+            Text("Log it · $minutes min $what", fontWeight = FontWeight.Bold, maxLines = 1)
         }
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -874,15 +898,17 @@ private fun ExerciseCard(
     onTypeMinutes: () -> Unit
 ) {
     val colors = SuperfitTheme.colors
+    // Layer 1: a clean row (tick, name, "3 × 10"). Layer 2: tap › to change sets, reps or time,
+    // and add a weight or equipment only if wanted.
+    var open by remember(exercise.name) { mutableStateOf(false) }
     var perSet by remember(exercise.name) { mutableStateOf(!AddSetsEdits.even(exercise.sets)) }
-    // Weight, equipment and per-set reps: folded away by default, for people who want them.
-    var details by remember(exercise.name) { mutableStateOf(false) }
+    var weightOpen by remember(exercise.name) { mutableStateOf(exercise.weightLabelOrNull() != null) }
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
             .background(if (ticked) colors.brandSoft else colors.textPrimary.copy(alpha = 0.03f))
-            .padding(12.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -898,15 +924,34 @@ private fun ExerciseCard(
                 if (ticked) Icon(Icons.Default.Check, contentDescription = "Done. Tap if you skipped ${exercise.name}", tint = Color.White, modifier = Modifier.size(18.dp))
             }
             Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
+            Column(
+                Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(enabled = ticked) { open = !open }
+                    .padding(vertical = 2.dp)
+            ) {
                 Text(exercise.name, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = if (ticked) colors.textPrimary else colors.textSecondary)
-                if (!ticked) Text("Skipped today", fontSize = 12.sp, color = colors.textSecondary)
+                Text(
+                    if (!ticked) "Skipped today" else listOfNotNull(exercise.amountLine(), exercise.weightLabelOrNull()).joinToString(" · "),
+                    fontSize = 12.sp,
+                    color = colors.textSecondary
+                )
             }
-            IconButton(onClick = onRemove, modifier = Modifier.size(32.dp)) {
-                Icon(Icons.Default.Close, contentDescription = "Remove ${exercise.name}", tint = colors.textSecondary, modifier = Modifier.size(18.dp))
+            if (ticked) {
+                Icon(
+                    if (open) Icons.Default.KeyboardArrowUp else Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = if (open) "Done changing ${exercise.name}" else "Change ${exercise.name}",
+                    tint = colors.textSecondary,
+                    modifier = Modifier.size(22.dp).clip(RoundedCornerShape(6.dp)).clickable { open = !open }
+                )
+            } else {
+                IconButton(onClick = onRemove, modifier = Modifier.size(32.dp)) {
+                    Icon(Icons.Default.Close, contentDescription = "Remove ${exercise.name}", tint = colors.textSecondary, modifier = Modifier.size(18.dp))
+                }
             }
         }
-        if (!ticked) return@Column
+        if (!ticked || !open) return@Column
         if (exercise.timed) {
             val minutes = exercise.minutes ?: 0
             Stepper(
@@ -916,9 +961,7 @@ private fun ExerciseCard(
                 onPlus = { onChange(exercise.copy(minutes = (minutes + 5).coerceAtMost(600))) },
                 onTapValue = onTypeMinutes
             )
-            return@Column
-        }
-        if (!perSet && AddSetsEdits.even(exercise.sets)) {
+        } else if (!perSet && AddSetsEdits.even(exercise.sets)) {
             val n = exercise.sets.size
             val reps = exercise.sets.firstOrNull() ?: 10
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -932,54 +975,48 @@ private fun ExerciseCard(
                     onTapValue = onTypeReps
                 )
             }
+            QuietLink("Different reps in each set?") { perSet = true }
         } else {
             Text("Reps in each set · tap one to change it", fontSize = 12.sp, color = colors.textSecondary)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 exercise.sets.forEachIndexed { s, reps -> Pill("Set ${s + 1}: $reps", selected = true) { onEditSet(s) } }
                 Pill("+ Add a set") { onChange(exercise.copy(sets = exercise.sets + (exercise.sets.lastOrNull() ?: 10))) }
             }
-            if (AddSetsEdits.even(exercise.sets)) {
-                Text(
-                    "Same reps every set",
-                    fontSize = 12.sp,
-                    color = colors.primaryAccent,
-                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { perSet = false }.padding(vertical = 2.dp)
-                )
-            }
+            if (AddSetsEdits.even(exercise.sets)) QuietLink("Same reps every set") { perSet = false }
         }
-        // Weight, equipment and per-set reps stay folded until asked for.
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { details = !details }.padding(vertical = 2.dp)
-        ) {
-            Text(
-                if (details) "Fewer details" else exercise.weightLabelOrNull()?.let { "Details · $it" } ?: "Details",
-                fontSize = 12.sp,
-                color = colors.textSecondary
-            )
-            Icon(
-                if (details) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                contentDescription = if (details) "Hide details" else "Show weight and equipment",
-                tint = colors.textSecondary,
-                modifier = Modifier.size(18.dp)
-            )
+        if (!exercise.timed) {
+            if (weightOpen) WeightRow(exercise, dumbbellKg, onChange) else QuietLink("+ Add weight") { weightOpen = true }
         }
-        if (details) {
-            if (!perSet && AddSetsEdits.even(exercise.sets)) {
-                Text(
-                    "Different reps in each set?",
-                    fontSize = 12.sp,
-                    color = colors.primaryAccent,
-                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { perSet = true }.padding(vertical = 2.dp)
-                )
-            }
-            Text("Weight and equipment (optional)", fontSize = 12.sp, color = colors.textSecondary)
-            WeightRow(exercise, dumbbellKg, onChange)
-            hint?.let {
-                Text("${it.last}. ${it.next}", fontSize = 12.sp, color = colors.primaryAccent, fontWeight = FontWeight.SemiBold)
-            }
+        Text(
+            "Remove from this workout",
+            fontSize = 12.sp,
+            color = colors.textSecondary,
+            modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClick = onRemove).padding(vertical = 2.dp)
+        )
+        // Layer 3: next-step nudges only once this exercise was logged with a weight twice.
+        hint?.let {
+            Text("${it.last}. ${it.next}", fontSize = 12.sp, color = colors.primaryAccent, fontWeight = FontWeight.SemiBold)
         }
     }
+}
+
+@Composable
+private fun QuietLink(label: String, onClick: () -> Unit) {
+    Text(
+        label,
+        fontSize = 12.sp,
+        color = SuperfitTheme.colors.primaryAccent,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClick = onClick).padding(vertical = 2.dp)
+    )
+}
+
+/** "3 × 10", "12, 12, 9 reps" or "20 min". */
+private fun LoggedExercise.amountLine(): String? = when {
+    timed -> "${minutes ?: 0} min"
+    sets.isEmpty() -> "Add sets"
+    AddSetsEdits.even(sets) -> "${sets.size} × ${sets.first()}"
+    else -> "$setsLabel reps"
 }
 
 /** "2 × 7 kg" or "Medium band" when a weight is set; null for body weight. */

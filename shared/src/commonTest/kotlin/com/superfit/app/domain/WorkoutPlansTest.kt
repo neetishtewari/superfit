@@ -65,9 +65,28 @@ class WorkoutPlansTest {
     fun quickLogIsKindMinutesAndEffort() {
         assertEquals("15 min stretch & yoga", QuickLog.description(WorkoutKind.STRETCH, 15))
         // 5 METs x 70 kg x half an hour
-        assertEquals(175.0, QuickLog.kcal(WorkoutKind.STRENGTH, Effort.MEDIUM, 30, 70.0))
-        assertTrue(QuickLog.mets(WorkoutKind.CARDIO, Effort.HARD) > QuickLog.mets(WorkoutKind.CARDIO, Effort.EASY))
-        assertEquals(Effort.HARD, Effort.of("HARD"))
-        assertEquals(Effort.MEDIUM, Effort.of(null))
+        assertEquals(175.0, QuickLog.kcal(WorkoutKind.STRENGTH, Felt.MEDIUM, 30, 70.0))
+        assertTrue(QuickLog.mets(WorkoutKind.CARDIO, Felt.HARD) > QuickLog.mets(WorkoutKind.CARDIO, Felt.EASY))
+        assertEquals(Felt.HARD, Felt.of("HARD"))
+        assertEquals(Felt.MEDIUM, Felt.of(null))
+    }
+
+    @Test
+    fun cardioWithoutAWatch() {
+        assertEquals("30 min run", QuickLog.description(WorkoutKind.CARDIO, 30, "Run"))
+        assertEquals("5 km run · 30 min", QuickLog.description(WorkoutKind.CARDIO, 30, "Run", 5.0))
+        assertEquals("20 min cardio", QuickLog.description(WorkoutKind.CARDIO, 20, "Other"))
+        // A brisk run burns more than an easy walk.
+        assertTrue(QuickLog.kcal(WorkoutKind.CARDIO, Felt.HARD, 30, 70.0, "Run") > QuickLog.kcal(WorkoutKind.CARDIO, Felt.EASY, 30, 70.0, "Walk"))
+    }
+
+    @Test
+    fun weightNudgesAreEarned() {
+        val curl = LoggedExercise("Dumbbell curl", BodyArea.UPPER, WeightKind.PAIR, 7.0, listOf(12, 12))
+        val once = listOf(PastStrength(1L, listOf(curl)))
+        assertTrue(!StrengthProgress.earned("Dumbbell curl", once, 10L))
+        assertTrue(StrengthProgress.earned("Dumbbell curl", once + PastStrength(2L, listOf(curl)), 10L))
+        val noWeight = listOf(PastStrength(1L, listOf(curl.copy(kg = null))), PastStrength(2L, listOf(curl.copy(kg = null))))
+        assertTrue(!StrengthProgress.earned("Dumbbell curl", noWeight, 10L))
     }
 }

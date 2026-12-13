@@ -161,13 +161,13 @@ object WorkoutPlans {
 }
 
 /** How hard a quick-logged workout felt; stored as the workout's difficulty. */
-enum class Effort(val label: String, val rating: String) {
+enum class Felt(val label: String, val rating: String) {
     EASY("Easy", "EASY"),
     MEDIUM("Medium", "JUST_RIGHT"),
     HARD("Hard", "HARD");
 
     companion object {
-        fun of(rating: String?): Effort = entries.firstOrNull { it.rating == rating } ?: MEDIUM
+        fun of(rating: String?): Felt = entries.firstOrNull { it.rating == rating } ?: MEDIUM
     }
 }
 
@@ -175,8 +175,11 @@ enum class Effort(val label: String, val rating: String) {
 object QuickLog {
     val MINUTES = listOf(10, 15, 20, 30, 45, 60)
 
+    /** Cardio picks on the quick screen. */
+    val CARDIO = listOf("Walk", "Run", "Cycle", "Swim", "Row", "Other")
+
     /** METs (2024 Adult Compendium ranges) for a kind of workout at an effort. */
-    fun mets(kind: WorkoutKind, effort: Effort): Double = when (kind) {
+    fun mets(kind: WorkoutKind, effort: Felt): Double = when (kind) {
         WorkoutKind.STRENGTH -> listOf(3.5, 5.0, 6.0)
         WorkoutKind.CARDIO -> listOf(4.0, 7.0, 9.8)
         WorkoutKind.HYBRID -> listOf(5.0, 7.5, 9.0)
@@ -184,9 +187,16 @@ object QuickLog {
         WorkoutKind.STRETCH -> listOf(2.3, 2.8, 3.5)
     }[effort.ordinal]
 
-    fun kcal(kind: WorkoutKind, effort: Effort, minutes: Int, bodyKg: Double): Double =
-        kotlin.math.round(mets(kind, effort) * bodyKg * minutes / 60.0)
+    /** METs for a cardio [activity] ("Run"), a little lower when easy and higher when hard. */
+    fun mets(activity: String, effort: Felt): Double =
+        (if (activity == "Other") 6.0 else WorkoutPlans.mets(activity)) * listOf(0.8, 1.0, 1.2)[effort.ordinal]
 
-    /** "30 min strength", "15 min stretch & yoga". */
-    fun description(kind: WorkoutKind, minutes: Int): String = "$minutes min ${kind.label.lowercase()}"
+    fun kcal(kind: WorkoutKind, effort: Felt, minutes: Int, bodyKg: Double, activity: String? = null): Double =
+        kotlin.math.round((activity?.let { mets(it, effort) } ?: mets(kind, effort)) * bodyKg * minutes / 60.0)
+
+    /** "30 min strength", "15 min stretch & yoga"; cardio "30 min run", or "5 km run · 30 min". */
+    fun description(kind: WorkoutKind, minutes: Int, activity: String? = null, km: Double? = null): String {
+        val what = (if (activity == null || activity == "Other") kind.label else activity).lowercase()
+        return if (km != null) "${StrengthLog.kgText(km)} km $what · $minutes min" else "$minutes min $what"
+    }
 }

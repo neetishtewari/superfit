@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -107,9 +106,8 @@ fun WorkoutConnectCard(onConnect: () -> Unit, onNotNow: () -> Unit, modifier: Mo
 @Composable
 fun ImportedWorkoutRow(workout: WorkoutView, onHide: () -> Unit, showDay: Boolean = false, onShare: (() -> Unit)? = null) {
     var menuOpen by remember { mutableStateOf(false) }
-    // Watch workouts are logged as they sync; the pencil lets people rename them or add details.
+    // Watch workouts are logged as they sync; a quiet Edit link lets people rename them or add details.
     var editing by remember { mutableStateOf(false) }
-    val canEdit = LocalStrengthSets.current != null && WorkoutSets.canAddSets(workout)
     Box {
         Row(
             modifier = Modifier
@@ -140,16 +138,6 @@ fun ImportedWorkoutRow(workout: WorkoutView, onHide: () -> Unit, showDay: Boolea
                         fontWeight = FontWeight.Bold,
                         color = ElectricCyan
                     )
-                }
-                if (canEdit) {
-                    IconButton(onClick = { editing = true }, modifier = Modifier.size(40.dp)) {
-                        Icon(
-                            imageVector = Icons.Default.Edit,
-                            contentDescription = "Edit workout: name it or add details",
-                            tint = SuperfitTheme.colors.textSecondary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
                 }
                 if (onShare != null) {
                     IconButton(onClick = onShare, modifier = Modifier.size(40.dp)) {
@@ -241,20 +229,18 @@ private fun WorkoutSetsLine(workout: WorkoutView, open: Boolean, onOpen: () -> U
     val logs by remember(service) { service.logs }.collectAsState(initial = emptyList())
     val mine = WorkoutSets.forWorkout(logs, workout.startTime) { it.workoutStart }
     val saved = mine?.let { StrengthLog.decode(it.exercises) }.orEmpty()
-    // Nothing to ask: once named or given details, they show here; the pencil opens the editor.
-    if (saved.isNotEmpty()) {
-        Text(
-            text = loggedLine(mine?.name.orEmpty(), mine?.kind.orEmpty(), saved),
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Bold,
-            color = SuperfitTheme.colors.primaryAccent,
-            modifier = Modifier
-                .padding(top = 4.dp)
-                .clip(RoundedCornerShape(6.dp))
-                .clickable(onClick = onOpen)
-                .padding(vertical = 4.dp)
-        )
-    }
+    // Nothing to ask: a quiet Edit link, or what was added with Edit after it.
+    Text(
+        text = if (saved.isEmpty()) "Edit" else loggedLine(mine?.name.orEmpty(), mine?.kind.orEmpty(), saved) + " · Edit",
+        fontSize = 12.sp,
+        fontWeight = if (saved.isEmpty()) FontWeight.Medium else FontWeight.Bold,
+        color = if (saved.isEmpty()) SuperfitTheme.colors.textSecondary else SuperfitTheme.colors.primaryAccent,
+        modifier = Modifier
+            .padding(top = 4.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .clickable(onClick = onOpen)
+            .padding(vertical = 4.dp)
+    )
     if (open) {
         AddSetsSheet(
             service = service,

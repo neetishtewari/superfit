@@ -8,7 +8,7 @@ import com.superfit.app.data.StrengthLogEntity
 import com.superfit.app.data.UsageEvents
 import com.superfit.app.data.WorkoutEntryEntity
 import com.superfit.app.domain.Ai
-import com.superfit.app.domain.Effort
+import com.superfit.app.domain.Felt
 import com.superfit.app.domain.LoggedExercise
 import com.superfit.app.domain.PastStrength
 import com.superfit.app.domain.QuickLog
@@ -90,14 +90,14 @@ class StrengthSetsService(
      * "Just log it" for people building the habit: a [kind], [minutes] and [effort], no exercises.
      * Rough calories from METs; tapping twice within two minutes logs it once.
      */
-    suspend fun logQuick(start: Long, kind: WorkoutKind, minutes: Int, effort: Effort) {
-        val description = QuickLog.description(kind, minutes)
+    suspend fun logQuick(start: Long, kind: WorkoutKind, minutes: Int, effort: Felt, activity: String? = null, km: Double? = null) {
+        val description = QuickLog.description(kind, minutes, activity, km)
         if (log.getAllWorkoutEntries().any { it.description == description && abs(it.timestamp - start) < DOUBLE_TAP_MS }) return
         val bodyKg = log.getProfile()?.weightKg?.takeIf { it > 0 } ?: StrengthLog.DEFAULT_BODY_KG
         log.addWorkoutEntry(
             WorkoutEntryEntity(
                 description = description,
-                caloriesBurned = QuickLog.kcal(kind, effort, minutes, bodyKg),
+                caloriesBurned = QuickLog.kcal(kind, effort, minutes, bodyKg, activity),
                 workoutType = kind.entryType,
                 setsCount = 0,
                 repsCount = 0,
