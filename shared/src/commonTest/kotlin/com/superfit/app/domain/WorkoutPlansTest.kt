@@ -103,7 +103,7 @@ class WorkoutPlansTest {
         assertEquals(WorkoutKind.STRETCH, QuickLog.kindOf("yoga"))
         assertEquals(WorkoutKind.HYBRID, QuickLog.kindOf("Hyrox class"))
         assertEquals(WorkoutKind.STRENGTH, QuickLog.kindOf("push day"))
-        // 3.5 METs for a walk x 70 kg x half an hour
-        assertEquals(123.0, QuickLog.kcal("walk", Felt.MEDIUM, 30, 70.0))
+        // 3.5 METs for a walk x 70 kg x 40 minutes
+        assertEquals(163.0, QuickLog.kcal("walk", Felt.MEDIUM, 40, 70.0))
     }
 }
