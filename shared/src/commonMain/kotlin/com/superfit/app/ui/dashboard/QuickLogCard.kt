@@ -45,7 +45,7 @@ import com.superfit.app.theme.NeonMint
 import com.superfit.app.theme.ThemeTextSecondary
 
 // Home's log buttons: "Snap your plate" and "Say what you ate" side by side on Food,
-// "Log gym sets" and "Say your workout" side by side on Activity. Each mic logs only its own
+// "Log a workout" and "Say your workout" side by side on Activity. Each mic logs only its own
 // kind, which is faster.
 @Composable
 fun VoiceQuickLogCard(
@@ -107,10 +107,10 @@ fun VoiceQuickLogCard(
             }
             if (openGym != null) {
                 LogButton(
-                    title = "Log gym sets",
-                    hint = "Sets, reps, weights",
+                    title = "Log a workout",
+                    hint = "Strength, cardio, hybrid",
                     icon = Icons.Default.FitnessCenter,
-                    iconDescription = "Log a gym workout",
+                    iconDescription = "Log a workout",
                     enabled = !isListening && !isProcessing,
                     onClick = openGym,
                     vertical = true,

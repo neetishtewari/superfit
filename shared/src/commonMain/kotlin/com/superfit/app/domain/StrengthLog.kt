@@ -33,8 +33,13 @@ data class LoggedExercise(
     /** Reps of each set, in order. */
     val sets: List<Int> = emptyList(),
     /** "light", "medium" or "heavy" for [WeightKind.BAND]. */
-    val band: String? = null
+    val band: String? = null,
+    /** For timed exercises (a run, a walk, a yoga class): minutes, and then [sets] is empty. */
+    val minutes: Int? = null
 ) {
+    /** Done for a time rather than in sets of reps. */
+    val timed: Boolean get() = minutes != null
+
     val reps: Int get() = sets.sum()
 
     /** What one rep lifts: both dumbbells of a pair, the whole bar or stack; null without a weight. */
@@ -62,10 +67,13 @@ object StrengthLog {
     /** The body areas the exercises worked. */
     fun areas(exercises: List<LoggedExercise>): Set<BodyArea> = exercises.mapNotNull { it.area }.toSet()
 
-    /** Only exercises with at least one set of at least one rep are kept. */
+    /** Only exercises with at least one set of at least one rep, or at least a minute, are kept. */
     fun cleaned(exercises: List<LoggedExercise>): List<LoggedExercise> =
-        exercises.map { e -> e.copy(name = e.name.trim(), sets = e.sets.filter { it > 0 }) }
-            .filter { it.name.isNotBlank() && it.sets.isNotEmpty() }
+        exercises.map { e -> e.copy(name = e.name.trim(), sets = e.sets.filter { it > 0 }, minutes = e.minutes?.takeIf { it > 0 }) }
+            .filter { it.name.isNotBlank() && (it.sets.isNotEmpty() || it.minutes != null) }
+
+    /** Minutes of the timed exercises. */
+    fun totalMinutes(exercises: List<LoggedExercise>): Int = exercises.sumOf { it.minutes ?: 0 }
 
     fun encode(exercises: List<LoggedExercise>): String {
         val list = JSONArray()
@@ -77,6 +85,7 @@ object StrengthLog {
             e.area?.let { o.put("a", it.key) }
             e.kg?.let { o.put("kg", it) }
             e.band?.let { o.put("b", it) }
+            e.minutes?.let { o.put("m", it) }
             list.put(o)
         }
         return list.toString()
@@ -94,7 +103,8 @@ object StrengthLog {
                 kind = WeightKind.of(o.optString("k")) ?: WeightKind.BODY,
                 kg = o.optDouble("kg", Double.NaN).takeIf { !it.isNaN() && it > 0 },
                 sets = sets,
-                band = o.optString("b").ifBlank { null }
+                band = o.optString("b").ifBlank { null },
+                minutes = o.optInt("m", 0).takeIf { it > 0 }
             )
         }
     }
@@ -119,6 +129,16 @@ object StrengthLog {
      */
     fun estimateKcal(sets: Int, bodyKg: Double): Double = (3.5 * bodyKg * (sets * 2.0 / 60.0)).roundToInt().toDouble()
 
+    /**
+     * Rough calories for a whole workout logged without a watch: sets as in [estimateKcal], plus
+     * each timed exercise at its own METs (2024 Adult Compendium). kcal = METs x kg x hours.
+     */
+    fun estimateKcal(exercises: List<LoggedExercise>, bodyKg: Double): Double {
+        val sets = estimateKcal(totalSets(exercises.filter { !it.timed }), bodyKg)
+        val timed = exercises.filter { it.timed }.sumOf { WorkoutPlans.mets(it.name) * bodyKg * (it.minutes ?: 0) / 60.0 }
+        return (sets + timed).roundToInt().toDouble()
+    }
+
     /** 7 -> "7", 7.5 -> "7.5", 22.25 -> "22.3" */
     fun kgText(kg: Double): String {
         val tenths = (kg * 10).roundToInt()
@@ -138,6 +158,7 @@ object StrengthCatalog {
     val ALL: List<Entry> = listOf(
         Entry("Bench press", BodyArea.UPPER, WeightKind.TOTAL, dumbbells = true),
         Entry("Push-ups", BodyArea.UPPER, WeightKind.BODY),
+        Entry("Wall push-ups", BodyArea.UPPER, WeightKind.BODY),
         Entry("Shoulder press", BodyArea.UPPER, WeightKind.PAIR, dumbbells = true),
         Entry("Dumbbell curl", BodyArea.UPPER, WeightKind.PAIR, dumbbells = true),
         Entry("Hammer curl", BodyArea.UPPER, WeightKind.PAIR, dumbbells = true),
@@ -165,6 +186,7 @@ object StrengthCatalog {
         Entry("Seated row", BodyArea.UPPER, WeightKind.TOTAL),
         Entry("Face pull", BodyArea.UPPER, WeightKind.TOTAL),
         Entry("Squats", BodyArea.LOWER, WeightKind.BODY),
+        Entry("Chair squats", BodyArea.LOWER, WeightKind.BODY),
         Entry("Goblet squat", BodyArea.LOWER, WeightKind.TOTAL),
         Entry("Barbell squat", BodyArea.LOWER, WeightKind.TOTAL),
         Entry("Lunges", BodyArea.LOWER, WeightKind.BODY, dumbbells = true),

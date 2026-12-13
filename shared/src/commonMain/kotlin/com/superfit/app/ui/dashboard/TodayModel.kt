@@ -675,6 +675,7 @@ class TodayModel(
     /** Logs a spoken meal, workout or both, the same way as Android's mic (for iPhone voice, step 5b-6). */
     private val smartLogger = SmartLogger(
         history = { log.getAllNutritionEntries() },
+        logByName = { said -> com.superfit.app.ui.strength.StrengthSetsService(log).logByName(said, com.superfit.app.data.Now.millis()) },
         saveMeal = { result ->
             log.addNutritionEntry(
                 NutritionEntryEntity(

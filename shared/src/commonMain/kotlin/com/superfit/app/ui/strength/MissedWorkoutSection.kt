@@ -43,7 +43,7 @@ import kotlinx.datetime.toInstant
 
 /**
  * "Log a missed workout" for a day in History, like missed meals: type it ("30 min run"), or
- * log gym sets. Past days are saved at 6 pm; today at the current time.
+ * pick a workout. Past days are saved at 6 pm; today at the current time.
  */
 @OptIn(ExperimentalTime::class)
 @Composable
@@ -106,7 +106,7 @@ fun MissedWorkoutSection(day: LocalDate) {
         OutlinedButton(onClick = { gymAt = at() }, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.Default.FitnessCenter, contentDescription = null, tint = colors.primaryAccent, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
-            Text("Log gym sets for this day", color = colors.primaryAccent, fontWeight = FontWeight.SemiBold)
+            Text("Log a workout for this day", color = colors.primaryAccent, fontWeight = FontWeight.SemiBold)
         }
         status?.let { Text(it, fontSize = 12.sp, color = colors.textSecondary) }
     }

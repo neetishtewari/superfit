@@ -20,6 +20,7 @@ object UsageEvents {
 
     /** Sets added to a watch workout ([how]: typed, voice, repeat, picked). No numbers are sent. */
     fun strengthSetsSaved(how: String) = log("strength_sets_saved", "how" to how)
+    fun workoutSaved(kind: String) = log("workout_saved", "kind" to kind)
 
     /** A meal item swapped for a different food, by picking a choice or typing/saying a name. */
     fun mealItemChanged(typed: Boolean) = log("meal_item_changed", "how" to if (typed) "typed" else "choice")

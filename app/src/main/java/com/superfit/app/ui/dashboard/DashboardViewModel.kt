@@ -921,7 +921,8 @@ class DashboardViewModel(
     private val smartLogger = SmartLogger(
         history = { repository.getAllNutritionEntries() },
         saveMeal = { saveMeal(it) },
-        saveWorkout = { saveWorkout(it, "JUST_RIGHT") }
+        saveWorkout = { saveWorkout(it, "JUST_RIGHT") },
+        logByName = { said -> com.superfit.app.ui.strength.StrengthSetsService(repository.log).logByName(said, com.superfit.app.data.Now.millis()) }
     )
 
     private suspend fun saveMeal(result: com.superfit.app.domain.ParsedNutritionResult) {

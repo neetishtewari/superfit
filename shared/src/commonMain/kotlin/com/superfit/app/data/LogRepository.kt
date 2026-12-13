@@ -160,8 +160,9 @@ class LogRepository(
     suspend fun deleteWorkoutEntry(entry: WorkoutEntryEntity) {
         db.workoutDao().deleteEntry(entry)
         backup.deleteWorkout(entry)
-        // A gym workout logged without a watch keeps its sets under the same start: they go too.
-        if (entry.workoutType == "Strength") saveStrengthLog(entry.timestamp, entry.timestamp, emptyList())
+        // A workout logged without a watch keeps its exercises under the same start: they go too.
+        val ownLog = db.strengthLogDao().getAll().any { it.workoutStart == entry.timestamp && it.workoutEnd == entry.timestamp }
+        if (ownLog || entry.workoutType == "Strength") saveStrengthLog(entry.timestamp, entry.timestamp, emptyList())
     }
 
     suspend fun getAllWorkoutEntries(): List<WorkoutEntryEntity> = db.workoutDao().getAllEntries()
@@ -176,7 +177,14 @@ class LogRepository(
      * Saves the sets for the watch workout that started at [workoutStart], replacing any saved
      * before (keeping its backup name). Saving no exercises removes them.
      */
-    suspend fun saveStrengthLog(workoutStart: Long, workoutEnd: Long, exercises: List<LoggedExercise>, now: Long = Now.millis()) {
+    suspend fun saveStrengthLog(
+        workoutStart: Long,
+        workoutEnd: Long,
+        exercises: List<LoggedExercise>,
+        now: Long = Now.millis(),
+        kind: String = "",
+        name: String = ""
+    ) {
         val existing = db.strengthLogDao().getAll().filter { it.workoutStart == workoutStart }
         val kept = StrengthLog.cleaned(exercises)
         if (kept.isEmpty()) {
@@ -191,7 +199,9 @@ class LogRepository(
             workoutStart = workoutStart,
             workoutEnd = workoutEnd,
             exercises = StrengthLog.encode(kept),
-            updatedAt = now
+            updatedAt = now,
+            kind = kind,
+            name = name
         )
         db.strengthLogDao().upsert(log)
         backup.uploadStrengthLog(log)
@@ -200,6 +210,22 @@ class LogRepository(
             db.strengthLogDao().delete(it.cloudId)
             backup.deleteStrengthLog(it.cloudId)
         }
+    }
+
+    // --- Saved workouts ---
+
+    val savedWorkoutsFlow: Flow<List<SavedWorkoutEntity>> get() = db.savedWorkoutDao().getAllFlow()
+
+    suspend fun getSavedWorkouts(): List<SavedWorkoutEntity> = db.savedWorkoutDao().getAll()
+
+    suspend fun saveSavedWorkout(workout: SavedWorkoutEntity) {
+        db.savedWorkoutDao().upsert(workout)
+        backup.uploadSavedWorkout(workout)
+    }
+
+    suspend fun deleteSavedWorkout(cloudId: String) {
+        db.savedWorkoutDao().delete(cloudId)
+        backup.deleteSavedWorkout(cloudId)
     }
 
     // --- Weigh-ins ---

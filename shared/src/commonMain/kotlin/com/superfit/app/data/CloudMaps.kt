@@ -166,13 +166,32 @@ fun StrengthLogEntity.toMap(): Map<String, Any> = mapOf(
     "workoutStart" to workoutStart,
     "workoutEnd" to workoutEnd,
     "exercises" to exercises,
-    "updatedAt" to updatedAt
+    "updatedAt" to updatedAt,
+    "kind" to kind,
+    "name" to name
 )
 
 fun Map<String, Any>.toStrengthLog(cloudId: String): StrengthLogEntity = StrengthLogEntity(
     cloudId = cloudId,
     workoutStart = (this["workoutStart"] as? Number)?.toLong() ?: 0L,
     workoutEnd = (this["workoutEnd"] as? Number)?.toLong() ?: 0L,
+    exercises = this["exercises"] as? String ?: "[]",
+    updatedAt = (this["updatedAt"] as? Number)?.toLong() ?: 0L,
+    kind = this["kind"] as? String ?: "",
+    name = this["name"] as? String ?: ""
+)
+
+fun SavedWorkoutEntity.toMap(): Map<String, Any> = mapOf(
+    "name" to name,
+    "kind" to kind,
+    "exercises" to exercises,
+    "updatedAt" to updatedAt
+)
+
+fun Map<String, Any>.toSavedWorkout(cloudId: String): SavedWorkoutEntity = SavedWorkoutEntity(
+    cloudId = cloudId,
+    name = this["name"] as? String ?: "",
+    kind = this["kind"] as? String ?: "",
     exercises = this["exercises"] as? String ?: "[]",
     updatedAt = (this["updatedAt"] as? Number)?.toLong() ?: 0L
 )

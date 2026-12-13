@@ -133,6 +133,24 @@ data class StrengthLogEntity(
     val workoutStart: Long, // epoch millis, the watch workout's start
     val workoutEnd: Long,
     val exercises: String,
+    val updatedAt: Long,
+    /** WorkoutKind key ("strength", "cardio", "hybrid", "sport", "stretch"); "" = not said (version 12). */
+    val kind: String = "",
+    /** The workout's name when it came from a saved or recommended one ("Push day"); "" = none (version 12). */
+    val name: String = ""
+)
+
+/**
+ * A workout the person saved under their own name ("Legs day"): its exercises with sets, reps,
+ * minutes and weights (StrengthLog.encode), ready to log again in one tap or by saying the name.
+ * Backed up under users/{uid}/savedWorkouts/{cloudId} (version 12).
+ */
+@Entity(tableName = "saved_workouts")
+data class SavedWorkoutEntity(
+    @PrimaryKey val cloudId: String = CloudIds.newId(),
+    val name: String,
+    val kind: String,
+    val exercises: String,
     val updatedAt: Long
 )
 

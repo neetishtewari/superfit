@@ -23,9 +23,10 @@ import androidx.room.RoomDatabaseConstructor
         StreakStateEntity::class,
         HabitEntryEntity::class,
         ImportedWorkoutEntity::class,
-        StrengthLogEntity::class
+        StrengthLogEntity::class,
+        SavedWorkoutEntity::class
     ],
-    version = 11,
+    version = 12,
     exportSchema = true
 )
 @ConstructedBy(SuperfitDatabaseConstructor::class)
@@ -40,10 +41,19 @@ abstract class SuperfitDatabase : RoomDatabase() {
     abstract fun habitDao(): HabitDao
     abstract fun importedWorkoutDao(): ImportedWorkoutDao
     abstract fun strengthLogDao(): StrengthLogDao
+    abstract fun savedWorkoutDao(): SavedWorkoutDao
 
     // Each app adds its own opening code to this (Android: SuperfitDatabase.getDatabase).
     companion object
 }
+
+/** The version 11 to 12 change, run by both apps' migrations. */
+val MIGRATION_11_12_SQL = listOf(
+    "ALTER TABLE `strength_logs` ADD COLUMN `kind` TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE `strength_logs` ADD COLUMN `name` TEXT NOT NULL DEFAULT ''",
+    "CREATE TABLE IF NOT EXISTS `saved_workouts` (`cloudId` TEXT NOT NULL, `name` TEXT NOT NULL, `kind` TEXT NOT NULL, " +
+        "`exercises` TEXT NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`cloudId`))"
+)
 
 // Room writes the body of this for each platform.
 @Suppress("NO_ACTUAL_FOR_EXPECT", "KotlinNoActualForExpect")

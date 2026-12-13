@@ -44,6 +44,7 @@ import com.superfit.app.data.Now
 import com.superfit.app.data.WorkoutEntryEntity
 import com.superfit.app.domain.LocalFormat
 import com.superfit.app.domain.StrengthLog
+import com.superfit.app.domain.WorkoutKind
 import com.superfit.app.domain.WorkoutSets
 import com.superfit.app.domain.WorkoutView
 import com.superfit.app.theme.ElectricCyan
@@ -51,6 +52,7 @@ import com.superfit.app.theme.SuperfitTheme
 import com.superfit.app.ui.strength.AddSetsSheet
 import com.superfit.app.ui.strength.LocalStrengthSets
 import com.superfit.app.ui.strength.StrengthSetsService
+import com.superfit.app.ui.strength.WorkoutKindIcon
 
 /** One-time card on the Activity view offering to bring in workouts from other apps. */
 @Composable
@@ -115,7 +117,8 @@ fun ImportedWorkoutRow(workout: WorkoutView, onHide: () -> Unit, showDay: Boolea
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.Top
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            WorkoutKindIcon(importedKind(workout), 30.dp)
+            Column(modifier = Modifier.weight(1f).padding(start = 8.dp)) {
                 Text(
                     text = "${workout.title} · ${if (showDay) dayAndTimeOf(workout.startTime) else timeOf(workout.startTime)}",
                     fontSize = 13.sp,
@@ -194,9 +197,28 @@ private fun dayAndTimeOf(millis: Long): String = "${LocalFormat.weekday(Now.loca
 
 private fun timeOf(millis: Long): String = LocalFormat.shortClock(Now.local(millis).time)
 
+/** "Strength · 3 sets × 10 reps", "Cardio", "Hybrid". */
+fun workoutEntryLine(entry: WorkoutEntryEntity): String {
+    val kind = WorkoutKind.ofEntryType(entry.workoutType)
+    return if (entry.setsCount > 0 && entry.repsCount > 0) "${kind.label} · ${entry.setsCount} sets × ${entry.repsCount} reps" else kind.label
+}
+
+/** A watch workout's kind: what the person said it was, else Cardio for distance ones; null = not known. */
+@Composable
+private fun importedKind(workout: WorkoutView): WorkoutKind? {
+    val service = LocalStrengthSets.current
+    val logs = service?.let { s -> remember(s) { s.logs }.collectAsState(initial = emptyList()).value }.orEmpty()
+    val mine = WorkoutSets.forWorkout(logs, workout.startTime) { it.workoutStart }
+    return WorkoutKind.of(mine?.kind) ?: if (!WorkoutSets.canAddSets(workout)) WorkoutKind.CARDIO else null
+}
+
+/** "Push day · 312 reps · 18 sets · 5 exercises", or the kind when the workout has no name. */
+private fun loggedLine(name: String, kind: String, saved: List<com.superfit.app.domain.LoggedExercise>): String =
+    listOfNotNull(name.ifBlank { null } ?: WorkoutKind.of(kind)?.label, WorkoutSets.summary(saved)).joinToString(" · ")
+
 /**
- * Under a watch workout that isn't about distance: "Add your sets", or what was added
- * ("312 reps · 18 sets · 5 exercises"), which opens the sets to change them.
+ * Under a watch workout that isn't about distance: "What was this?", or what the person said
+ * ("Push day · 312 reps · 18 sets · 5 exercises"), which opens it to change.
  */
 @Composable
 private fun WorkoutSetsLine(workout: WorkoutView) {
@@ -207,7 +229,7 @@ private fun WorkoutSetsLine(workout: WorkoutView) {
     val saved = mine?.let { StrengthLog.decode(it.exercises) }.orEmpty()
     var open by remember { mutableStateOf(false) }
     Text(
-        text = if (saved.isEmpty()) "+ Add your sets" else WorkoutSets.summary(saved) + " · Edit",
+        text = if (saved.isEmpty()) "What was this? Add it" else loggedLine(mine?.name.orEmpty(), mine?.kind.orEmpty(), saved) + " · Edit",
         fontSize = 12.sp,
         fontWeight = FontWeight.Bold,
         color = SuperfitTheme.colors.primaryAccent,
@@ -226,7 +248,9 @@ private fun WorkoutSetsLine(workout: WorkoutView) {
             title = "${workout.title} · ${dayAndTimeOf(workout.startTime)} · ${workout.minutes} min",
             saved = saved,
             history = StrengthSetsService.history(logs),
-            onDismiss = { open = false }
+            onDismiss = { open = false },
+            savedKind = WorkoutKind.of(mine?.kind),
+            savedName = mine?.name.orEmpty()
         )
     }
 }
@@ -262,9 +286,8 @@ fun rememberGymWorkoutLauncher(): (() -> Unit)? {
 @Composable
 fun LoggedWorkoutSetsLine(entry: WorkoutEntryEntity) {
     val service = LocalStrengthSets.current ?: return
-    if (entry.workoutType != "Strength") return
     val logs by remember(service) { service.logs }.collectAsState(initial = emptyList())
-    val mine = logs.firstOrNull { it.workoutStart == entry.timestamp } ?: return
+    val mine = logs.firstOrNull { it.workoutStart == entry.timestamp && it.workoutEnd == entry.timestamp } ?: return
     val saved = StrengthLog.decode(mine.exercises)
     if (saved.isEmpty()) return
     var open by remember { mutableStateOf(false) }
@@ -288,7 +311,9 @@ fun LoggedWorkoutSetsLine(entry: WorkoutEntryEntity) {
             saved = saved,
             history = StrengthSetsService.history(logs),
             onDismiss = { open = false },
-            standalone = true
+            standalone = true,
+            savedKind = WorkoutKind.of(mine.kind) ?: WorkoutKind.ofEntryType(entry.workoutType),
+            savedName = mine.name
         )
     }
 }
@@ -316,7 +341,7 @@ fun GymWorkoutsSinceMidnight() {
                 .clickable { open = true }
                 .padding(8.dp)
         ) {
-            Text("${StrengthLog.title(saved)} · ${timeOf(l.workoutStart)}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = SuperfitTheme.colors.textPrimary)
+            Text("${l.name.ifBlank { StrengthLog.title(saved) }} · ${timeOf(l.workoutStart)}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = SuperfitTheme.colors.textPrimary)
             Text(WorkoutSets.summary(saved) + " · Edit", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = SuperfitTheme.colors.primaryAccent)
         }
         if (open) {
@@ -328,7 +353,9 @@ fun GymWorkoutsSinceMidnight() {
                 saved = saved,
                 history = StrengthSetsService.history(logs),
                 onDismiss = { open = false },
-                standalone = true
+                standalone = true,
+                savedKind = WorkoutKind.of(l.kind),
+                savedName = l.name
             )
         }
     }

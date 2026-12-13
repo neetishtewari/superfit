@@ -93,7 +93,7 @@ class CloudBackupRestoreTest {
 
         assertEquals(setOf("m1", "m2"), db.nutritionDao().getAllEntries().map { it.cloudId }.toSet())
         assertEquals(72.0, db.profileDao().getProfile()?.weightKg)
-        assertEquals(setOf("nutrition", "workouts", "weights", "strength"), store.listed.toSet())
+        assertEquals(setOf("nutrition", "workouts", "weights", "strength", "savedWorkouts"), store.listed.toSet())
         assertEquals(listOf(5_000L), db.strengthLogDao().getAll().map { it.workoutStart })
     }
 

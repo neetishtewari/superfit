@@ -169,6 +169,19 @@ object StrengthDefaults {
         return if (entry?.dumbbells == true && dumbbellKg != null) base.copy(kind = WeightKind.PAIR, kg = dumbbellKg) else withDumbbells(base, dumbbellKg)
     }
 
+    /**
+     * An exercise from a saved or recommended workout, as the person last did it (sets, weight),
+     * else as given, with their own dumbbells where it can be done with them. Timed ones stay as given.
+     */
+    fun asLastTime(e: LoggedExercise, history: List<PastStrength>, before: Long, dumbbellKg: Double?): LoggedExercise {
+        if (e.timed) return e
+        StrengthProgress.lastTime(e.name, history, before)?.let { last ->
+            return withDumbbells(last.copy(name = e.name, area = e.area ?: last.area, sets = last.sets.ifEmpty { e.sets }), dumbbellKg)
+        }
+        val entry = StrengthCatalog.find(e.name)
+        return if (e.kg == null && entry?.dumbbells == true && dumbbellKg != null) e.copy(kind = WeightKind.PAIR, kg = dumbbellKg) else withDumbbells(e, dumbbellKg)
+    }
+
     /** Dumbbells with no weight yet take the person's own. */
     fun withDumbbells(e: LoggedExercise, dumbbellKg: Double?): LoggedExercise =
         if (e.kind == WeightKind.PAIR && e.kg == null && dumbbellKg != null) e.copy(kg = dumbbellKg) else e
@@ -222,7 +235,14 @@ object WorkoutSets {
     fun summary(exercises: List<LoggedExercise>): String {
         val n = exercises.size
         val sets = StrengthLog.totalSets(exercises)
-        return "${StrengthLog.totalReps(exercises)} reps · $sets ${if (sets == 1) "set" else "sets"} · $n ${if (n == 1) "exercise" else "exercises"}"
+        val minutes = StrengthLog.totalMinutes(exercises)
+        val parts = listOfNotNull(
+            if (sets > 0) "${StrengthLog.totalReps(exercises)} reps" else null,
+            if (sets > 0) "$sets ${if (sets == 1) "set" else "sets"}" else null,
+            if (minutes > 0) "$minutes min" else null,
+            "$n ${if (n == 1) "exercise" else "exercises"}"
+        )
+        return parts.joinToString(" · ")
     }
 
     private val DISTANCE_TITLES = setOf("Walk", "Run", "Ride", "Hike", "Swim")

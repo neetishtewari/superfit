@@ -26,6 +26,8 @@ class SmartLogger(
     private val history: suspend () -> List<NutritionEntryEntity>,
     private val saveMeal: suspend (ParsedNutritionResult) -> Unit,
     private val saveWorkout: suspend (ParsedWorkoutResult) -> Unit,
+    /** Logs one of the user's saved workouts when [input] is just its name; returns that name. */
+    private val logByName: suspend (String) -> String? = { null },
     private val router: LogRouter = LogRouter(),
     private val nutrition: NutritionParser = NutritionParser(),
     private val workouts: WorkoutParser = WorkoutParser()
@@ -43,6 +45,9 @@ class SmartLogger(
     ): ParsingState {
         val spoken = SpokenInput(input, otherVersions)
         return try {
+            if (kind != LogKind.MEAL) {
+                logByName(input)?.let { return ParsingState.Success(it, "Logged your $it workout") }
+            }
             val past = history()
             if (kind != LogKind.WORKOUT) {
                 RepeatMealCache.findRepeatMeal(input, past)?.let { repeat ->

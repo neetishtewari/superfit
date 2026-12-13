@@ -2,6 +2,8 @@ package com.superfit.app.ui.strength
 
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.superfit.app.data.LogRepository
+import com.superfit.app.data.Now
+import com.superfit.app.data.SavedWorkoutEntity
 import com.superfit.app.data.StrengthLogEntity
 import com.superfit.app.data.UsageEvents
 import com.superfit.app.data.WorkoutEntryEntity
@@ -12,7 +14,9 @@ import com.superfit.app.domain.ReadSets
 import com.superfit.app.domain.StrengthCatalog
 import com.superfit.app.domain.StrengthLog
 import com.superfit.app.domain.StrengthSetsReader
+import com.superfit.app.domain.WorkoutKind
 import com.superfit.app.domain.WorkoutParser
+import com.superfit.app.domain.WorkoutPlans
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -33,37 +37,84 @@ class StrengthSetsService(
         return StrengthSetsReader.parse(raw)
     }
 
-    /** Saves the sets for the workout from [start] to [end]; an empty list removes them. [how]: typed, voice, repeat, picked. */
-    suspend fun save(start: Long, end: Long, exercises: List<LoggedExercise>, how: String) {
-        log.saveStrengthLog(start, end, exercises)
+    val savedWorkouts: Flow<List<SavedWorkoutEntity>> get() = log.savedWorkoutsFlow
+
+    /**
+     * Saves what was done in the watch workout from [start] to [end], with its [kind] and [name]
+     * when the person said them; an empty list removes it. [how]: typed, voice, repeat, picked.
+     */
+    suspend fun save(start: Long, end: Long, exercises: List<LoggedExercise>, how: String, kind: WorkoutKind? = null, name: String = "") {
+        log.saveStrengthLog(start, end, exercises, kind = kind?.key.orEmpty(), name = name.trim())
         if (StrengthLog.cleaned(exercises).isNotEmpty()) UsageEvents.strengthSetsSaved(how)
     }
 
+    /** A gym workout without any tracker, as before: Strength, named after its exercises. */
+    suspend fun saveStandalone(start: Long, exercises: List<LoggedExercise>, how: String) =
+        logWorkout(start, exercises, how, WorkoutKind.STRENGTH, "")
+
     /**
-     * Saves a gym workout logged without any tracker: the sets, plus a workout entry so it shows
-     * with the day's workouts, in History and the recap. Saving again replaces the workout saved
-     * with the same start; an empty list deletes it.
+     * Saves a workout logged without any tracker: the exercises, plus a workout entry so it shows
+     * with the day's workouts, in History and the recap, with rough calories. Saving again replaces
+     * the workout saved with the same start; an empty list deletes it.
      */
-    suspend fun saveStandalone(start: Long, exercises: List<LoggedExercise>, how: String) {
+    suspend fun logWorkout(start: Long, exercises: List<LoggedExercise>, how: String, kind: WorkoutKind, name: String) {
         val kept = StrengthLog.cleaned(exercises)
-        val replacing = log.getAllWorkoutEntries().filter { it.timestamp == start && it.workoutType == "Strength" }
+        val types = WorkoutKind.entries.map { it.entryType }.toSet()
+        val replacing = log.getAllWorkoutEntries().filter { it.timestamp == start && it.workoutType in types }
         replacing.forEach { log.deleteWorkoutEntry(it) }
-        log.saveStrengthLog(start, start, kept)
+        log.saveStrengthLog(start, start, kept, kind = kind.key, name = name.trim())
         if (kept.isEmpty()) return
         val sets = StrengthLog.totalSets(kept)
         val bodyKg = log.getProfile()?.weightKg?.takeIf { it > 0 } ?: StrengthLog.DEFAULT_BODY_KG
         log.addWorkoutEntry(
             WorkoutEntryEntity(
-                description = StrengthLog.title(kept),
-                caloriesBurned = StrengthLog.estimateKcal(sets, bodyKg),
-                workoutType = "Strength",
+                description = name.trim().ifBlank { StrengthLog.title(kept) },
+                caloriesBurned = StrengthLog.estimateKcal(kept, bodyKg),
+                workoutType = kind.entryType,
                 setsCount = sets,
-                repsCount = (StrengthLog.totalReps(kept).toDouble() / sets).toInt().coerceAtLeast(1),
+                repsCount = if (sets > 0) (StrengthLog.totalReps(kept).toDouble() / sets).toInt().coerceAtLeast(1) else 0,
                 timestamp = start
             )
         )
         if (replacing.isEmpty()) UsageEvents.strengthSetsSaved("$how-no-watch")
     }
+
+    /** Saves a workout under the person's own name; [id] given = renames or changes that one. Returns its id. */
+    suspend fun saveMyWorkout(id: String?, name: String, kind: WorkoutKind, exercises: List<LoggedExercise>): String {
+        val entity = SavedWorkoutEntity(
+            cloudId = id ?: com.superfit.app.data.CloudIds.newId(),
+            name = name.trim(),
+            kind = kind.key,
+            exercises = StrengthLog.encode(StrengthLog.cleaned(exercises)),
+            updatedAt = Now.millis()
+        )
+        log.saveSavedWorkout(entity)
+        if (id == null) UsageEvents.workoutSaved(kind.key)
+        return entity.cloudId
+    }
+
+    suspend fun deleteMyWorkout(id: String) = log.deleteSavedWorkout(id)
+
+    /** True for people who said they are mostly sitting, who get the short starter workouts first. */
+    suspend fun mostlySitting(): Boolean = (log.getProfile()?.activityMultiplier ?: 1.375) < 1.3
+
+    /**
+     * "Say the name to log it": when [said] is the name of one of the person's saved workouts, logs
+     * it at [at] as it was saved (with Undo by [undoLogged]) and returns its name. Null otherwise,
+     * so the words are read as a normal workout.
+     */
+    suspend fun logByName(said: String, at: Long): String? {
+        val saved = log.getSavedWorkouts()
+        val match = WorkoutPlans.named(said, saved) { it.name } ?: return null
+        val kind = WorkoutKind.of(match.kind) ?: WorkoutKind.STRENGTH
+        logWorkout(at, StrengthLog.decode(match.exercises), "said-name", kind, match.name)
+        // The saved workout moves to the top of My workouts.
+        log.saveSavedWorkout(match.copy(updatedAt = Now.millis()))
+        return match.name
+    }
+
+    /** Takes back a workout logged at [at] (the Undo after saying its name). */
+    suspend fun undoLogged(at: Long) = logWorkout(at, emptyList(), "undo", WorkoutKind.STRENGTH, "")
 
     /**
      * A workout typed for a past day ("30 min run"): read by the AI like the workout mic, saved at
@@ -90,6 +141,10 @@ class StrengthSetsService(
     companion object {
         fun history(logs: List<StrengthLogEntity>): List<PastStrength> =
             logs.map { PastStrength(it.workoutStart, StrengthLog.decode(it.exercises)) }.filter { it.exercises.isNotEmpty() }
+
+        /** The kinds logged in the last 30 days before [now], for putting Sport or Stretch & yoga up front. */
+        fun recentKinds(logs: List<StrengthLogEntity>, now: Long): List<WorkoutKind> =
+            logs.filter { it.workoutStart > now - 30L * 24 * 60 * 60 * 1000 }.mapNotNull { WorkoutKind.of(it.kind) }
     }
 }
 

@@ -712,18 +712,15 @@ fun ActivityPerformanceCard(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.Top
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                        com.superfit.app.ui.strength.WorkoutKindIcon(com.superfit.app.domain.WorkoutKind.ofEntryType(entry.workoutType), 30.dp)
+                        Column(modifier = Modifier.weight(1f).padding(start = 8.dp)) {
                             Text(
                                 text = entry.description.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() },
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = ThemeTextPrimary
                             )
-                            val subText = if (entry.workoutType == "Strength") {
-                                "${entry.setsCount} sets × ${entry.repsCount} reps · you logged this"
-                            } else {
-                                "Cardio · you logged this"
-                            }
+                            val subText = workoutEntryLine(entry) + " · you logged this"
                             Text(
                                 text = subText,
                                 fontSize = 12.sp,
