@@ -39,11 +39,13 @@ import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
+import kotlin.time.ExperimentalTime
 
 /**
  * "Log a missed workout" for a day in History, like missed meals: type it ("30 min run"), or
  * log gym sets. Past days are saved at 6 pm; today at the current time.
  */
+@OptIn(ExperimentalTime::class)
 @Composable
 fun MissedWorkoutSection(day: LocalDate) {
     val service = LocalStrengthSets.current ?: return
