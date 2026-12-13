@@ -2,6 +2,7 @@ package com.superfit.app.ui.strength
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -47,6 +48,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -162,10 +165,32 @@ fun AddSetsSheet(
     var dumbbellKg by remember(workoutStart) { mutableStateOf(StrengthDefaults.dumbbellKg(saved, earlier)) }
     val ownNames = remember(earlier) { earlier.sortedByDescending { it.start }.flatMap { p -> p.exercises.map { it.name } }.distinctBy { StrengthCatalog.key(it) } }
 
+    val scroll = rememberScrollState()
+    // Where the exercise picker sits on screen. Picking adds a card above it, so the sheet scrolls by the
+    // same amount to keep the list under the finger, ready for the next pick from the same area.
+    var pickerY by remember { mutableStateOf<Float?>(null) }
+    var keepPickerAt by remember { mutableStateOf<Float?>(null) }
+
     fun add(name: String) {
         if (list.any { StrengthCatalog.same(it.name, name) }) return
+        keepPickerAt = pickerY
         list = list + StrengthDefaults.fresh(name, area, list, earlier, before, dumbbellKg)
         search = ""
+    }
+
+    fun toggle(name: String) {
+        val i = list.indexOfFirst { StrengthCatalog.same(it.name, name) }
+        if (i < 0) {
+            add(name)
+        } else {
+            keepPickerAt = pickerY
+            list = list.toMutableList().apply { removeAt(i) }
+        }
+    }
+
+    fun addedLine(name: String): String? = list.firstOrNull { StrengthCatalog.same(it.name, name) }?.let { e ->
+        val sets = if (e.sets.isNotEmpty() && AddSetsEdits.even(e.sets)) "${e.sets.size} × ${e.sets.first()}" else "${e.sets.size} sets"
+        "Added above: $sets" + (if (e.kind == WeightKind.BODY || e.kg == null) "" else " at ${e.weightLabel}")
     }
 
     fun change(i: Int, changed: LoggedExercise) {
@@ -222,7 +247,7 @@ fun AddSetsSheet(
                 modifier = Modifier
                     .weight(1f, fill = false)
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(scroll)
                     .padding(horizontal = 20.dp)
                     .padding(bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -274,6 +299,10 @@ fun AddSetsSheet(
                     }
                 }
 
+                if (list.isNotEmpty()) {
+                    Text("Your workout", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                    Text("Check the sets, reps and weight for each exercise. Then add more below, or Save.", fontSize = 12.sp, color = colors.textSecondary)
+                }
                 list.forEachIndexed { i, e ->
                     ExerciseCard(
                         exercise = e,
@@ -286,7 +315,23 @@ fun AddSetsSheet(
                     )
                 }
 
-                Text(if (list.isEmpty()) "Find exercises" else "Add another exercise", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                Text(
+                    if (list.isEmpty()) "Find exercises" else "Add more exercises",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.textPrimary,
+                    modifier = Modifier.onGloballyPositioned { c ->
+                        val y = c.positionInRoot().y
+                        keepPickerAt?.let { was ->
+                            keepPickerAt = null
+                            scope.launch { scroll.scrollBy(y - was) }
+                        }
+                        pickerY = y
+                    }
+                )
+                if (list.isNotEmpty() && search.isBlank()) {
+                    Text("Tap as many as you did. Tap a ticked one to take it off.", fontSize = 12.sp, color = colors.textSecondary)
+                }
                 SuperfitField(
                     value = search,
                     onValueChange = { search = it.take(40) },
@@ -306,8 +351,8 @@ fun AddSetsSheet(
                 )
 
                 if (search.isNotBlank()) {
-                    val found = StrengthCatalog.search(search, ownNames).filter { n -> list.none { StrengthCatalog.same(it.name, n) } }.take(8)
-                    found.forEach { n -> PickRow(n, null) { add(n) } }
+                    val found = StrengthCatalog.search(search, ownNames).take(8)
+                    found.forEach { n -> PickRow(n, addedLine(n), added = addedLine(n) != null) { toggle(n) } }
                     if (found.none { StrengthCatalog.same(it, search) }) {
                         PickRow("Add \"${search.trim()}\"", "A new exercise, saved to your list") { add(search.trim()) }
                     }
@@ -318,13 +363,12 @@ fun AddSetsSheet(
                             .forEach { (a, label) -> Pill(label, selected = area == a && (a != null || earlier.isNotEmpty())) { area = a } }
                     }
                     if (area != null || earlier.isNotEmpty()) {
-                        val picks = StrengthProgress.suggestions(area, history, before)
-                            .filter { s -> list.none { StrengthCatalog.same(it.name, s.name) } }
-                            .take(14)
+                        val picks = StrengthProgress.suggestions(area, history, before).take(14)
                         if (picks.isEmpty()) Text("Pick a body area to see exercises.", fontSize = 12.sp, color = colors.textSecondary)
                         picks.forEach { p ->
                             val sub = if (p.sets.isNotEmpty()) "Last time ${p.setsLabel}" + (if (p.kind == WeightKind.BODY) "" else " at ${p.weightLabel}") else null
-                            PickRow(p.name, sub) { add(p.name) }
+                            val added = addedLine(p.name)
+                            PickRow(p.name, added ?: sub, added = added != null) { toggle(p.name) }
                         }
                     } else {
                         Text("Pick a body area to see common exercises, or search above.", fontSize = 12.sp, color = colors.textSecondary)
@@ -443,22 +487,26 @@ private fun UsualWorkoutRow(label: String?, workout: List<LoggedExercise>, onCli
 }
 
 @Composable
-private fun PickRow(name: String, sub: String?, onClick: () -> Unit) {
+private fun PickRow(name: String, sub: String?, added: Boolean = false, onClick: () -> Unit) {
     val colors = SuperfitTheme.colors
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)
-            .background(colors.textPrimary.copy(alpha = 0.03f))
+            .background(if (added) colors.brandSoft else colors.textPrimary.copy(alpha = 0.03f))
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f)) {
-            Text(name, fontSize = 14.sp, color = colors.textPrimary)
-            sub?.let { Text(it, fontSize = 12.sp, color = colors.textSecondary) }
+            Text(name, fontSize = 14.sp, color = colors.textPrimary, fontWeight = if (added) FontWeight.SemiBold else FontWeight.Normal)
+            sub?.let { Text(it, fontSize = 12.sp, color = if (added) colors.primaryAccent else colors.textSecondary) }
         }
-        Icon(Icons.Default.Add, contentDescription = "Add $name", tint = colors.primaryAccent)
+        if (added) {
+            Icon(Icons.Default.Check, contentDescription = "Added. Tap to take $name off", tint = colors.primaryAccent)
+        } else {
+            Icon(Icons.Default.Add, contentDescription = "Add $name", tint = colors.primaryAccent)
+        }
     }
 }
 
