@@ -38,9 +38,9 @@ class WorkoutPlansTest {
         assertTrue(run.timed)
         assertEquals("20 reps · 2 sets · 20 min · 2 exercises", WorkoutSets.summary(list))
         assertEquals("20 min · 1 exercise", WorkoutSets.summary(listOf(run)))
-        // 8 METs x 70 kg x 1/3 h = 186.7, plus 2 sets at 3.5 METs (about 8)
+        // 8 METs x 70 kg x 1/3 h = 186.7, plus 2 sets at 3.5 METs (16)
         val kcal = StrengthLog.estimateKcal(list, 70.0)
-        assertTrue(kcal in 190.0..200.0, "kcal was $kcal")
+        assertEquals(203.0, kcal)
     }
 
     @Test
