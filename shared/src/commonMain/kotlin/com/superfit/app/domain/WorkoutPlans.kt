@@ -159,3 +159,34 @@ object WorkoutPlans {
 
     private val FILLER = setOf("log", "logged", "did", "done", "do", "my", "i", "today", "just", "the", "a", "workout", "finished", "completed", "please")
 }
+
+/** How hard a quick-logged workout felt; stored as the workout's difficulty. */
+enum class Effort(val label: String, val rating: String) {
+    EASY("Easy", "EASY"),
+    MEDIUM("Medium", "JUST_RIGHT"),
+    HARD("Hard", "HARD");
+
+    companion object {
+        fun of(rating: String?): Effort = entries.firstOrNull { it.rating == rating } ?: MEDIUM
+    }
+}
+
+/** "Just log it": a kind, minutes and effort, with no exercises. */
+object QuickLog {
+    val MINUTES = listOf(10, 15, 20, 30, 45, 60)
+
+    /** METs (2024 Adult Compendium ranges) for a kind of workout at an effort. */
+    fun mets(kind: WorkoutKind, effort: Effort): Double = when (kind) {
+        WorkoutKind.STRENGTH -> listOf(3.5, 5.0, 6.0)
+        WorkoutKind.CARDIO -> listOf(4.0, 7.0, 9.8)
+        WorkoutKind.HYBRID -> listOf(5.0, 7.5, 9.0)
+        WorkoutKind.SPORT -> listOf(4.5, 6.5, 8.0)
+        WorkoutKind.STRETCH -> listOf(2.3, 2.8, 3.5)
+    }[effort.ordinal]
+
+    fun kcal(kind: WorkoutKind, effort: Effort, minutes: Int, bodyKg: Double): Double =
+        kotlin.math.round(mets(kind, effort) * bodyKg * minutes / 60.0)
+
+    /** "30 min strength", "15 min stretch & yoga". */
+    fun description(kind: WorkoutKind, minutes: Int): String = "$minutes min ${kind.label.lowercase()}"
+}

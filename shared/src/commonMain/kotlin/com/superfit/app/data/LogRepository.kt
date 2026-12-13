@@ -167,6 +167,9 @@ class LogRepository(
 
     suspend fun getAllWorkoutEntries(): List<WorkoutEntryEntity> = db.workoutDao().getAllEntries()
 
+    /** Every logged workout, again whenever one is added, changed or deleted (History listens). */
+    val allWorkoutEntriesFlow: Flow<List<WorkoutEntryEntity>> get() = db.workoutDao().getAllEntriesFlow()
+
     // --- Sets, reps and weights added to watch workouts ---
 
     val strengthLogsFlow: Flow<List<StrengthLogEntity>> get() = db.strengthLogDao().getAllFlow()

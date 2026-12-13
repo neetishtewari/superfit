@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -106,6 +107,9 @@ fun WorkoutConnectCard(onConnect: () -> Unit, onNotNow: () -> Unit, modifier: Mo
 @Composable
 fun ImportedWorkoutRow(workout: WorkoutView, onHide: () -> Unit, showDay: Boolean = false, onShare: (() -> Unit)? = null) {
     var menuOpen by remember { mutableStateOf(false) }
+    // Watch workouts are logged as they sync; the pencil lets people rename them or add details.
+    var editing by remember { mutableStateOf(false) }
+    val canEdit = LocalStrengthSets.current != null && WorkoutSets.canAddSets(workout)
     Box {
         Row(
             modifier = Modifier
@@ -126,7 +130,7 @@ fun ImportedWorkoutRow(workout: WorkoutView, onHide: () -> Unit, showDay: Boolea
                     color = SuperfitTheme.colors.textPrimary
                 )
                 Text(text = "${workout.detailLine} · ${workout.sourceName}", fontSize = 12.sp, color = SuperfitTheme.colors.textSecondary)
-                WorkoutSetsLine(workout)
+                WorkoutSetsLine(workout, editing, onOpen = { editing = true }, onClose = { editing = false })
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 workout.shownKcal?.let {
@@ -136,6 +140,16 @@ fun ImportedWorkoutRow(workout: WorkoutView, onHide: () -> Unit, showDay: Boolea
                         fontWeight = FontWeight.Bold,
                         color = ElectricCyan
                     )
+                }
+                if (canEdit) {
+                    IconButton(onClick = { editing = true }, modifier = Modifier.size(40.dp)) {
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = "Edit workout: name it or add details",
+                            tint = SuperfitTheme.colors.textSecondary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
                 if (onShare != null) {
                     IconButton(onClick = onShare, modifier = Modifier.size(40.dp)) {
@@ -221,24 +235,26 @@ private fun loggedLine(name: String, kind: String, saved: List<com.superfit.app.
  * ("Push day · 312 reps · 18 sets · 5 exercises"), which opens it to change.
  */
 @Composable
-private fun WorkoutSetsLine(workout: WorkoutView) {
+private fun WorkoutSetsLine(workout: WorkoutView, open: Boolean, onOpen: () -> Unit, onClose: () -> Unit) {
     val service = LocalStrengthSets.current ?: return
     if (!WorkoutSets.canAddSets(workout)) return
     val logs by remember(service) { service.logs }.collectAsState(initial = emptyList())
     val mine = WorkoutSets.forWorkout(logs, workout.startTime) { it.workoutStart }
     val saved = mine?.let { StrengthLog.decode(it.exercises) }.orEmpty()
-    var open by remember { mutableStateOf(false) }
-    Text(
-        text = if (saved.isEmpty()) "What was this? Add it" else loggedLine(mine?.name.orEmpty(), mine?.kind.orEmpty(), saved) + " · Edit",
-        fontSize = 12.sp,
-        fontWeight = FontWeight.Bold,
-        color = SuperfitTheme.colors.primaryAccent,
-        modifier = Modifier
-            .padding(top = 4.dp)
-            .clip(RoundedCornerShape(6.dp))
-            .clickable { open = true }
-            .padding(vertical = 4.dp)
-    )
+    // Nothing to ask: once named or given details, they show here; the pencil opens the editor.
+    if (saved.isNotEmpty()) {
+        Text(
+            text = loggedLine(mine?.name.orEmpty(), mine?.kind.orEmpty(), saved),
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            color = SuperfitTheme.colors.primaryAccent,
+            modifier = Modifier
+                .padding(top = 4.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .clickable(onClick = onOpen)
+                .padding(vertical = 4.dp)
+        )
+    }
     if (open) {
         AddSetsSheet(
             service = service,
@@ -248,7 +264,7 @@ private fun WorkoutSetsLine(workout: WorkoutView) {
             title = "${workout.title} · ${dayAndTimeOf(workout.startTime)} · ${workout.minutes} min",
             saved = saved,
             history = StrengthSetsService.history(logs),
-            onDismiss = { open = false },
+            onDismiss = onClose,
             savedKind = WorkoutKind.of(mine?.kind),
             savedName = mine?.name.orEmpty()
         )

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -28,6 +29,8 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
@@ -64,8 +67,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.superfit.app.data.Now
 import com.superfit.app.domain.BodyArea
+import com.superfit.app.domain.Effort
 import com.superfit.app.domain.LoggedExercise
 import com.superfit.app.domain.PastStrength
+import com.superfit.app.domain.QuickLog
 import com.superfit.app.domain.ReadSets
 import com.superfit.app.domain.StrengthCatalog
 import com.superfit.app.domain.StrengthDefaults
@@ -168,6 +173,9 @@ fun AddSetsSheet(
     var name by remember(workoutStart) { mutableStateOf(savedName) }
     var myId by remember(workoutStart) { mutableStateOf<String?>(null) }
     var building by remember { mutableStateOf(false) }
+    // A new workout without a watch starts on the clean "just log it" screen; exercises are one tap away.
+    var quick by remember(workoutStart) { mutableStateOf(standalone && saved.isEmpty() && savedName.isBlank()) }
+    var showHyrox by remember { mutableStateOf(false) }
     var showMore by remember { mutableStateOf(false) }
     var naming by remember { mutableStateOf<String?>(null) }
     var mostlySitting by remember { mutableStateOf(false) }
@@ -262,6 +270,15 @@ fun AddSetsSheet(
             text = ""
             return
         }
+        // "Hyrox" opens the Hyrox workouts, kept folded away for everyone else.
+        if ("hyrox" in WorkoutPlans.plain(words).split(' ')) {
+            kind = WorkoutKind.HYBRID
+            showHyrox = true
+            list = emptyList()
+            building = false
+            text = ""
+            return
+        }
         reading = true
         note = null
         scope.launch {
@@ -300,248 +317,267 @@ fun AddSetsSheet(
         scrimColor = Color.Black.copy(alpha = 0.6f),
         dragHandle = { BottomSheetDefaults.DragHandle(color = colors.textSecondary) }
     ) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
-            Column(
-                modifier = Modifier
-                    .weight(1f, fill = false)
-                    .fillMaxWidth()
-                    .verticalScroll(scroll)
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                if (list.isEmpty()) {
-                    Text(if (standalone) "Log a workout" else "What was this?", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
-                } else {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            name.ifBlank { if (standalone) "Your workout" else "Your sets" },
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = colors.textPrimary,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .padding(start = 6.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable { naming = name.ifBlank { StrengthLog.title(kept) } }
-                                .padding(6.dp)
-                        ) {
-                            Icon(Icons.Default.Edit, contentDescription = null, tint = colors.primaryAccent, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(if (name.isBlank()) "Name it" else "Rename", fontSize = 13.sp, color = colors.primaryAccent, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                }
-                Text(
-                    if (standalone) title else "$title. Your watch's time, heart rate and calories stay as they are.",
-                    fontSize = 13.sp,
-                    color = colors.textSecondary
-                )
-
-                SuperfitField(
-                    value = text,
-                    onValueChange = { text = it },
-                    placeholder = { Text("Say or type a workout, or its name") },
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { readWords(text, spoken = false) }),
-                    trailingIcon = {
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(end = 6.dp)) {
-                            if (reading) {
-                                CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp, color = colors.primaryAccent)
-                                Spacer(Modifier.width(8.dp))
-                            } else if (text.isBlank() && startVoice != null) {
-                                MicButton(onClick = startVoice, contentDescription = "Say your workout")
-                            } else {
-                                FieldActionButton(Icons.Default.Check, "Add", enabled = text.isNotBlank(), onClick = { readWords(text, spoken = false) })
-                            }
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                note?.let { Text(it, fontSize = 12.sp, color = colors.textSecondary) }
-
-                // Kinds: the main three, More for the rest. Picking one only filters what's offered.
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val shown = if (showMore || kind !in tabs) WorkoutKind.entries else tabs
-                    shown.forEach { k -> Pill(k.label, selected = kind == k) { kind = k } }
-                    if (shown.size < WorkoutKind.entries.size) Pill("More") { showMore = true }
-                }
-
-                if (list.isEmpty() && !building) {
-                    val myOfKind = mine.filter { (WorkoutKind.of(it.kind) ?: WorkoutKind.STRENGTH) == kind }
-                    if (myOfKind.isNotEmpty()) {
-                        Text("My workouts", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
-                        myOfKind.forEach { w ->
-                            val exercises = StrengthLog.decode(w.exercises)
-                            WorkoutChoiceRow(w.name, exercises.joinToString(", ") { it.name }, kind, mine = true) {
-                                open(exercises, w.name, WorkoutKind.of(w.kind) ?: kind, w.cloudId)
+        if (quick) {
+            QuickStart(
+                service = service,
+                workoutStart = workoutStart,
+                title = title,
+                tabs = tabs,
+                mostlySitting = mostlySitting,
+                onMore = { k ->
+                    kind = k
+                    quick = false
+                },
+                onDone = onDismiss
+            )
+        } else {
+            Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .fillMaxWidth()
+                        .verticalScroll(scroll)
+                        .padding(horizontal = 20.dp)
+                        .padding(bottom = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    if (list.isEmpty()) {
+                        Text(if (standalone) "Log a workout" else "Edit workout", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                    } else {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                name.ifBlank { if (standalone) "Your workout" else "Your sets" },
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.textPrimary,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .padding(start = 6.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { naming = name.ifBlank { StrengthLog.title(kept) } }
+                                    .padding(6.dp)
+                            ) {
+                                Icon(Icons.Default.Edit, contentDescription = null, tint = colors.primaryAccent, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(if (name.isBlank()) "Name it" else "Rename", fontSize = 13.sp, color = colors.primaryAccent, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
-                    if (kind == WorkoutKind.HYBRID) {
-                        Text("${WorkoutPlans.HYROX} collection", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
-                        WorkoutPlans.collection(WorkoutPlans.HYROX).forEach { p -> WorkoutChoiceRow(p.name, p.line, kind) { open(p.exercises, p.name, p.kind, null) } }
-                    }
-                    Text("Recommended for you", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
-                    WorkoutPlans.recommended(kind, mostlySitting).forEach { p -> WorkoutChoiceRow(p.name, p.line, kind) { open(p.exercises, p.name, p.kind, null) } }
-                    if (kind == WorkoutKind.CARDIO) {
-                        Text("Or pick one", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            WorkoutPlans.QUICK_CARDIO.forEach { e -> Pill(e.name) { open(listOf(e), e.name, WorkoutKind.CARDIO, null) } }
-                        }
-                    }
-                    WorkoutChoiceRow("Build your own", "Pick any exercises, then name it if you like", kind, build = true) {
-                        building = true
-                        name = ""
-                        how = "picked"
-                    }
-                } else {
-                    if (list.isNotEmpty()) {
-                        Text("Untick what you skipped. Weight is optional.", fontSize = 12.sp, color = colors.textSecondary)
-                    }
-                    list.forEachIndexed { i, e ->
-                        val key = StrengthCatalog.key(e.name)
-                        ExerciseCard(
-                            exercise = e,
-                            ticked = key !in skipped,
-                            hint = if (e.timed) null else StrengthProgress.hint(e.name, earlier, workoutStart),
-                            dumbbellKg = dumbbellKg,
-                            onTick = { skipped = if (key in skipped) skipped - key else skipped + key },
-                            onChange = { changed -> change(i, changed) },
-                            onRemove = { list = list.toMutableList().apply { removeAt(i) } },
-                            onEditSet = { s -> editing = i to s },
-                            onTypeReps = { typingReps = i },
-                            onTypeMinutes = { typingMinutes = i }
-                        )
-                    }
-
                     Text(
-                        if (list.isEmpty()) "Find exercises" else "Add more",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.textPrimary,
-                        modifier = Modifier.onGloballyPositioned { c ->
-                            val y = c.positionInRoot().y
-                            keepPickerAt?.let { was ->
-                                keepPickerAt = null
-                                scope.launch { scroll.scrollBy(y - was) }
-                            }
-                            pickerY = y
-                        }
+                        if (standalone) title else "$title. Your watch's time, heart rate and calories stay as they are.",
+                        fontSize = 13.sp,
+                        color = colors.textSecondary
                     )
-                    if (kind != WorkoutKind.STRENGTH) {
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            WorkoutPlans.QUICK_CARDIO.forEach { e -> Pill(e.name, selected = list.any { StrengthCatalog.same(it.name, e.name) }) { addTimed(e) } }
-                        }
-                    }
+
                     SuperfitField(
-                        value = search,
-                        onValueChange = { search = it.take(40) },
-                        singleLine = true,
-                        placeholder = { Text("Search, e.g. incline press") },
-                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = colors.textSecondary) },
+                        value = text,
+                        onValueChange = { text = it },
+                        placeholder = { Text("Say or type a workout, or its name") },
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { readWords(text, spoken = false) }),
                         trailingIcon = {
-                            if (search.isBlank() && startSearchVoice != null) {
-                                Row(Modifier.padding(end = 6.dp)) { MicButton(onClick = startSearchVoice, contentDescription = "Say an exercise") }
-                            } else if (search.isNotBlank()) {
-                                IconButton(onClick = { search = "" }) { Icon(Icons.Default.Close, contentDescription = "Clear search", tint = colors.textSecondary) }
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(end = 6.dp)) {
+                                if (reading) {
+                                    CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp, color = colors.primaryAccent)
+                                    Spacer(Modifier.width(8.dp))
+                                } else if (text.isBlank() && startVoice != null) {
+                                    MicButton(onClick = startVoice, contentDescription = "Say your workout")
+                                } else {
+                                    FieldActionButton(Icons.Default.Check, "Add", enabled = text.isNotBlank(), onClick = { readWords(text, spoken = false) })
+                                }
                             }
                         },
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                        keyboardActions = KeyboardActions(onDone = { if (search.isNotBlank()) add(StrengthCatalog.search(search, ownNames).firstOrNull() ?: search) }),
                         modifier = Modifier.fillMaxWidth()
                     )
+                    note?.let { Text(it, fontSize = 12.sp, color = colors.textSecondary) }
 
-                    if (search.isNotBlank()) {
-                        val found = StrengthCatalog.search(search, ownNames).take(8)
-                        found.forEach { n -> PickRow(n, addedLine(n), added = addedLine(n) != null) { toggle(n) } }
-                        if (found.none { StrengthCatalog.same(it, search) }) {
-                            PickRow("Add \"${search.trim()}\"", "A new exercise, saved to your list") { add(search.trim()) }
+                    // Kinds: the main three, More for the rest. Picking one only filters what's offered.
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val shown = if (showMore || kind !in tabs) WorkoutKind.entries else tabs
+                        shown.forEach { k -> Pill(k.label, selected = kind == k) { kind = k } }
+                        if (shown.size < WorkoutKind.entries.size) Pill("More") { showMore = true }
+                    }
+
+                    if (list.isEmpty() && !building) {
+                        val myOfKind = mine.filter { (WorkoutKind.of(it.kind) ?: WorkoutKind.STRENGTH) == kind }
+                        if (myOfKind.isNotEmpty()) {
+                            Text("My workouts", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                            myOfKind.forEach { w ->
+                                val exercises = StrengthLog.decode(w.exercises)
+                                WorkoutChoiceRow(w.name, exercises.joinToString(", ") { it.name }, kind, mine = true) {
+                                    open(exercises, w.name, WorkoutKind.of(w.kind) ?: kind, w.cloudId)
+                                }
+                            }
+                        }
+                        if (kind == WorkoutKind.HYBRID && showHyrox) {
+                            Text("${WorkoutPlans.HYROX} workouts", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                            WorkoutPlans.collection(WorkoutPlans.HYROX).forEach { p -> WorkoutChoiceRow(p.name, p.line, kind) { open(p.exercises, p.name, p.kind, null) } }
+                        }
+                        Text("Recommended for you", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                        WorkoutPlans.recommended(kind, mostlySitting).forEach { p -> WorkoutChoiceRow(p.name, p.line, kind) { open(p.exercises, p.name, p.kind, null) } }
+                        // Race-style Hyrox sessions stay folded away: found here or by searching "Hyrox".
+                        if (kind == WorkoutKind.HYBRID && !showHyrox) {
+                            WorkoutChoiceRow("${WorkoutPlans.HYROX} workouts", "Race-style: running plus stations", kind) { showHyrox = true }
+                        }
+                        if (kind == WorkoutKind.CARDIO) {
+                            Text("Or pick one", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                WorkoutPlans.QUICK_CARDIO.forEach { e -> Pill(e.name) { open(listOf(e), e.name, WorkoutKind.CARDIO, null) } }
+                            }
+                        }
+                        WorkoutChoiceRow("Build your own", "Pick any exercises, then name it if you like", kind, build = true) {
+                            building = true
+                            name = ""
+                            how = "picked"
                         }
                     } else {
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf(null to "Mine", BodyArea.UPPER to "Upper body", BodyArea.LOWER to "Lower body", BodyArea.CORE to "Core", BodyArea.FULL to "Full body")
-                                .filter { it.first != null || earlier.isNotEmpty() }
-                                .forEach { (a, label) -> Pill(label, selected = area == a && (a != null || earlier.isNotEmpty())) { area = a } }
+                        if (list.isNotEmpty()) {
+                            Text("Untick what you skipped.", fontSize = 12.sp, color = colors.textSecondary)
                         }
-                        if (area != null || earlier.isNotEmpty()) {
-                            val picks = StrengthProgress.suggestions(area, history, before).take(14)
-                            if (picks.isEmpty()) Text("Pick a body area to see exercises.", fontSize = 12.sp, color = colors.textSecondary)
-                            picks.forEach { p ->
-                                val sub = if (p.sets.isNotEmpty()) "Last time ${p.setsLabel}" + (if (p.kind == WeightKind.BODY) "" else " at ${p.weightLabel}") else null
-                                val added = addedLine(p.name)
-                                PickRow(p.name, added ?: sub, added = added != null) { toggle(p.name) }
+                        list.forEachIndexed { i, e ->
+                            val key = StrengthCatalog.key(e.name)
+                            ExerciseCard(
+                                exercise = e,
+                                ticked = key !in skipped,
+                                hint = if (e.timed) null else StrengthProgress.hint(e.name, earlier, workoutStart),
+                                dumbbellKg = dumbbellKg,
+                                onTick = { skipped = if (key in skipped) skipped - key else skipped + key },
+                                onChange = { changed -> change(i, changed) },
+                                onRemove = { list = list.toMutableList().apply { removeAt(i) } },
+                                onEditSet = { s -> editing = i to s },
+                                onTypeReps = { typingReps = i },
+                                onTypeMinutes = { typingMinutes = i }
+                            )
+                        }
+
+                        Text(
+                            if (list.isEmpty()) "Find exercises" else "Add more",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.textPrimary,
+                            modifier = Modifier.onGloballyPositioned { c ->
+                                val y = c.positionInRoot().y
+                                keepPickerAt?.let { was ->
+                                    keepPickerAt = null
+                                    scope.launch { scroll.scrollBy(y - was) }
+                                }
+                                pickerY = y
+                            }
+                        )
+                        if (kind != WorkoutKind.STRENGTH) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                WorkoutPlans.QUICK_CARDIO.forEach { e -> Pill(e.name, selected = list.any { StrengthCatalog.same(it.name, e.name) }) { addTimed(e) } }
+                            }
+                        }
+                        SuperfitField(
+                            value = search,
+                            onValueChange = { search = it.take(40) },
+                            singleLine = true,
+                            placeholder = { Text("Search, e.g. incline press") },
+                            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = colors.textSecondary) },
+                            trailingIcon = {
+                                if (search.isBlank() && startSearchVoice != null) {
+                                    Row(Modifier.padding(end = 6.dp)) { MicButton(onClick = startSearchVoice, contentDescription = "Say an exercise") }
+                                } else if (search.isNotBlank()) {
+                                    IconButton(onClick = { search = "" }) { Icon(Icons.Default.Close, contentDescription = "Clear search", tint = colors.textSecondary) }
+                                }
+                            },
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(onDone = { if (search.isNotBlank()) add(StrengthCatalog.search(search, ownNames).firstOrNull() ?: search) }),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        if (search.isNotBlank()) {
+                            val found = StrengthCatalog.search(search, ownNames).take(8)
+                            found.forEach { n -> PickRow(n, addedLine(n), added = addedLine(n) != null) { toggle(n) } }
+                            if (found.none { StrengthCatalog.same(it, search) }) {
+                                PickRow("Add \"${search.trim()}\"", "A new exercise, saved to your list") { add(search.trim()) }
                             }
                         } else {
-                            Text("Pick a body area to see common exercises, or search above.", fontSize = 12.sp, color = colors.textSecondary)
-                        }
-                    }
-                    if (myId != null) {
-                        Text(
-                            "Delete \"$name\" from My workouts",
-                            fontSize = 12.sp,
-                            color = colors.textSecondary,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .clickable {
-                                    val id = myId ?: return@clickable
-                                    myId = null
-                                    scope.launch { service.deleteMyWorkout(id) }
-                                    note = "Deleted from My workouts. You can still log this one."
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf(null to "Mine", BodyArea.UPPER to "Upper body", BodyArea.LOWER to "Lower body", BodyArea.CORE to "Core", BodyArea.FULL to "Full body")
+                                    .filter { it.first != null || earlier.isNotEmpty() }
+                                    .forEach { (a, label) -> Pill(label, selected = area == a && (a != null || earlier.isNotEmpty())) { area = a } }
+                            }
+                            if (area != null || earlier.isNotEmpty()) {
+                                val picks = StrengthProgress.suggestions(area, history, before).take(14)
+                                if (picks.isEmpty()) Text("Pick a body area to see exercises.", fontSize = 12.sp, color = colors.textSecondary)
+                                picks.forEach { p ->
+                                    val sub = if (p.sets.isNotEmpty()) "Last time ${p.setsLabel}" + (if (p.kind == WeightKind.BODY) "" else " at ${p.weightLabel}") else null
+                                    val added = addedLine(p.name)
+                                    PickRow(p.name, added ?: sub, added = added != null) { toggle(p.name) }
                                 }
-                                .padding(vertical = 6.dp)
-                        )
-                    }
-                }
-            }
-
-            // Always in view, so it's clear when everything is in and saving is one tap.
-            val hadSaved = saved.isNotEmpty()
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .background(colors.cardBg)
-                    .padding(horizontal = 20.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                if (kept.isNotEmpty()) {
-                    OutlinedButton(
-                        onClick = { naming = name.ifBlank { StrengthLog.title(kept) } },
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(if (myId == null) "Save as my workout" else "Update \"$name\" in My workouts", color = colors.primaryAccent, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                    }
-                }
-                Button(
-                    onClick = {
-                        saving = true
-                        scope.launch {
-                            if (standalone) service.logWorkout(workoutStart, kept, how, kind, name) else service.save(workoutStart, workoutEnd, kept, how, kind, name)
-                            saving = false
-                            onDismiss()
+                            } else {
+                                Text("Pick a body area to see common exercises, or search above.", fontSize = 12.sp, color = colors.textSecondary)
+                            }
                         }
-                    },
-                    enabled = !saving && !reading && (kept.isNotEmpty() || hadSaved),
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.primaryAccent, contentColor = Color.White),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                        if (myId != null) {
+                            Text(
+                                "Delete \"$name\" from My workouts",
+                                fontSize = 12.sp,
+                                color = colors.textSecondary,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable {
+                                        val id = myId ?: return@clickable
+                                        myId = null
+                                        scope.launch { service.deleteMyWorkout(id) }
+                                        note = "Deleted from My workouts. You can still log this one."
+                                    }
+                                    .padding(vertical = 6.dp)
+                            )
+                        }
+                    }
+                }
+
+                // Always in view, so it's clear when everything is in and saving is one tap.
+                val hadSaved = saved.isNotEmpty()
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(colors.cardBg)
+                        .padding(horizontal = 20.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    // Two lines, so the totals never get cut off.
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            when {
-                                kept.isEmpty() && hadSaved -> if (standalone) "Delete this workout" else "Remove sets"
-                                standalone -> "Log it"
-                                else -> "Save"
-                            },
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 16.sp
-                        )
-                        if (kept.isNotEmpty()) Text(WorkoutSets.summary(kept), fontSize = 12.sp, maxLines = 1)
+                    if (kept.isNotEmpty()) {
+                        OutlinedButton(
+                            onClick = { naming = name.ifBlank { StrengthLog.title(kept) } },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(if (myId == null) "Save as my workout" else "Update \"$name\" in My workouts", color = colors.primaryAccent, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        }
+                    }
+                    Button(
+                        onClick = {
+                            saving = true
+                            scope.launch {
+                                if (standalone) service.logWorkout(workoutStart, kept, how, kind, name) else service.save(workoutStart, workoutEnd, kept, how, kind, name)
+                                saving = false
+                                onDismiss()
+                            }
+                        },
+                        enabled = !saving && !reading && (kept.isNotEmpty() || hadSaved),
+                        colors = ButtonDefaults.buttonColors(containerColor = colors.primaryAccent, contentColor = Color.White),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                    ) {
+                        // Two lines, so the totals never get cut off.
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                when {
+                                    kept.isEmpty() && hadSaved -> if (standalone) "Delete this workout" else "Remove sets"
+                                    standalone -> "Log it"
+                                    else -> "Save"
+                                },
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 16.sp
+                            )
+                            if (kept.isNotEmpty()) Text(WorkoutSets.summary(kept), fontSize = 12.sp, maxLines = 1)
+                        }
                     }
                 }
             }
@@ -701,6 +737,128 @@ private fun PickRow(name: String, sub: String?, added: Boolean = false, onClick:
     }
 }
 
+/**
+ * The clean first screen of "Log a workout": the person's recent workouts to do again in one tap,
+ * then just what they did, for how long and how it felt. Exercises and recommended workouts are
+ * one tap away ([onMore]), so people building the habit never face a busy screen.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun QuickStart(
+    service: StrengthSetsService,
+    workoutStart: Long,
+    title: String,
+    tabs: List<WorkoutKind>,
+    mostlySitting: Boolean,
+    onMore: (WorkoutKind) -> Unit,
+    onDone: () -> Unit
+) {
+    val colors = SuperfitTheme.colors
+    val scope = rememberCoroutineScope()
+    var repeats by remember { mutableStateOf<List<StrengthSetsService.Repeat>>(emptyList()) }
+    LaunchedEffect(service) { repeats = service.repeats(Now.millis()) }
+    var kind by remember { mutableStateOf(WorkoutKind.STRENGTH) }
+    var showMore by remember { mutableStateOf(false) }
+    var minutes by remember { mutableStateOf(30) }
+    LaunchedEffect(mostlySitting) { if (mostlySitting) minutes = 15 }
+    var effort by remember { mutableStateOf(Effort.MEDIUM) }
+    var saving by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp)
+            .padding(bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text("Log a workout", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+        Text(title, fontSize = 13.sp, color = colors.textSecondary)
+
+        if (repeats.isNotEmpty()) {
+            Text("Do it again", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+            repeats.forEach { r ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.textPrimary.copy(alpha = 0.04f))
+                        .clickable(enabled = !saving) {
+                            saving = true
+                            scope.launch {
+                                service.repeat(r, workoutStart)
+                                onDone()
+                            }
+                        }
+                        .padding(10.dp)
+                ) {
+                    WorkoutKindIcon(r.kind, 32.dp)
+                    Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                        Text(r.title, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary, maxLines = 1)
+                        Text(
+                            if (r.exercises.isNotEmpty()) WorkoutSets.summary(r.exercises) else "~${r.entry.caloriesBurned.toInt()} kcal",
+                            fontSize = 12.sp,
+                            color = colors.textSecondary,
+                            maxLines = 1
+                        )
+                    }
+                    Text("Log", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = colors.primaryAccent, modifier = Modifier.padding(horizontal = 8.dp))
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+        }
+
+        Text(if (repeats.isEmpty()) "What did you do?" else "Or something new", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val shown = if (showMore || kind !in tabs) WorkoutKind.entries else tabs
+            shown.forEach { k -> Pill(k.label, selected = kind == k) { kind = k } }
+            if (shown.size < WorkoutKind.entries.size) Pill("More") { showMore = true }
+        }
+        Text("How long?", fontSize = 12.sp, color = colors.textSecondary)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            QuickLog.MINUTES.forEach { m -> Pill("$m min", selected = minutes == m) { minutes = m } }
+        }
+        Text("How did it feel?", fontSize = 12.sp, color = colors.textSecondary)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Effort.entries.forEach { e -> Pill(e.label, selected = effort == e) { effort = e } }
+        }
+        Button(
+            onClick = {
+                saving = true
+                scope.launch {
+                    service.logQuick(workoutStart, kind, minutes, effort)
+                    onDone()
+                }
+            },
+            enabled = !saving,
+            colors = ButtonDefaults.buttonColors(containerColor = colors.primaryAccent, contentColor = Color.White),
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+        ) {
+            Text("Log it · $minutes min ${kind.label.lowercase()}", fontWeight = FontWeight.Bold, maxLines = 1)
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .clickable { onMore(kind) }
+                .padding(vertical = 10.dp)
+        ) {
+            Text(
+                if (mostlySitting) "Want ideas? See workouts for you" else "Pick exercises or a recommended workout",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.primaryAccent,
+                modifier = Modifier.weight(1f)
+            )
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = colors.primaryAccent)
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ExerciseCard(
@@ -717,8 +875,8 @@ private fun ExerciseCard(
 ) {
     val colors = SuperfitTheme.colors
     var perSet by remember(exercise.name) { mutableStateOf(!AddSetsEdits.even(exercise.sets)) }
-    // Weight is optional: shown when one is known, or when the person asks for it.
-    var weightOpen by remember(exercise.name) { mutableStateOf(exercise.kg != null || exercise.band != null) }
+    // Weight, equipment and per-set reps: folded away by default, for people who want them.
+    var details by remember(exercise.name) { mutableStateOf(false) }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -774,12 +932,6 @@ private fun ExerciseCard(
                     onTapValue = onTypeReps
                 )
             }
-            Text(
-                "Different reps in each set?",
-                fontSize = 12.sp,
-                color = colors.primaryAccent,
-                modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { perSet = true }.padding(vertical = 2.dp)
-            )
         } else {
             Text("Reps in each set · tap one to change it", fontSize = 12.sp, color = colors.textSecondary)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -795,21 +947,46 @@ private fun ExerciseCard(
                 )
             }
         }
-        if (weightOpen) {
-            WeightRow(exercise, dumbbellKg, onChange)
-        } else {
+        // Weight, equipment and per-set reps stay folded until asked for.
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { details = !details }.padding(vertical = 2.dp)
+        ) {
             Text(
-                "+ Add weight (optional)",
+                if (details) "Fewer details" else exercise.weightLabelOrNull()?.let { "Details · $it" } ?: "Details",
                 fontSize = 12.sp,
-                color = colors.primaryAccent,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { weightOpen = true }.padding(vertical = 2.dp)
+                color = colors.textSecondary
+            )
+            Icon(
+                if (details) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                contentDescription = if (details) "Hide details" else "Show weight and equipment",
+                tint = colors.textSecondary,
+                modifier = Modifier.size(18.dp)
             )
         }
-        hint?.let {
-            Text("${it.last}. ${it.next}", fontSize = 12.sp, color = colors.primaryAccent, fontWeight = FontWeight.SemiBold)
+        if (details) {
+            if (!perSet && AddSetsEdits.even(exercise.sets)) {
+                Text(
+                    "Different reps in each set?",
+                    fontSize = 12.sp,
+                    color = colors.primaryAccent,
+                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { perSet = true }.padding(vertical = 2.dp)
+                )
+            }
+            Text("Weight and equipment (optional)", fontSize = 12.sp, color = colors.textSecondary)
+            WeightRow(exercise, dumbbellKg, onChange)
+            hint?.let {
+                Text("${it.last}. ${it.next}", fontSize = 12.sp, color = colors.primaryAccent, fontWeight = FontWeight.SemiBold)
+            }
         }
     }
+}
+
+/** "2 × 7 kg" or "Medium band" when a weight is set; null for body weight. */
+private fun LoggedExercise.weightLabelOrNull(): String? = when {
+    kind == WeightKind.BAND && band != null -> "${band.replaceFirstChar { it.uppercase() }} band"
+    kind != WeightKind.BODY && kg != null -> weightLabel
+    else -> null
 }
 
 @Composable

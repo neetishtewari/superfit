@@ -133,6 +133,9 @@ interface WorkoutDao {
     @Query("SELECT * FROM workout_entries")
     suspend fun getAllEntries(): List<WorkoutEntryEntity>
 
+    @Query("SELECT * FROM workout_entries")
+    fun getAllEntriesFlow(): Flow<List<WorkoutEntryEntity>>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertEntries(entries: List<WorkoutEntryEntity>)
 

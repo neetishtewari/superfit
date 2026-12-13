@@ -8,8 +8,10 @@ import com.superfit.app.data.StrengthLogEntity
 import com.superfit.app.data.UsageEvents
 import com.superfit.app.data.WorkoutEntryEntity
 import com.superfit.app.domain.Ai
+import com.superfit.app.domain.Effort
 import com.superfit.app.domain.LoggedExercise
 import com.superfit.app.domain.PastStrength
+import com.superfit.app.domain.QuickLog
 import com.superfit.app.domain.ReadSets
 import com.superfit.app.domain.StrengthCatalog
 import com.superfit.app.domain.StrengthLog
@@ -17,6 +19,7 @@ import com.superfit.app.domain.StrengthSetsReader
 import com.superfit.app.domain.WorkoutKind
 import com.superfit.app.domain.WorkoutParser
 import com.superfit.app.domain.WorkoutPlans
+import kotlin.math.abs
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -60,15 +63,19 @@ class StrengthSetsService(
     suspend fun logWorkout(start: Long, exercises: List<LoggedExercise>, how: String, kind: WorkoutKind, name: String) {
         val kept = StrengthLog.cleaned(exercises)
         val types = WorkoutKind.entries.map { it.entryType }.toSet()
-        val replacing = log.getAllWorkoutEntries().filter { it.timestamp == start && it.workoutType in types }
+        val description = name.trim().ifBlank { StrengthLog.title(kept) }
+        val all = log.getAllWorkoutEntries()
+        val replacing = all.filter { it.timestamp == start && it.workoutType in types }
         replacing.forEach { log.deleteWorkoutEntry(it) }
+        // The same workout tapped again within two minutes is one workout, not two.
+        if (kept.isNotEmpty() && all.any { it.timestamp != start && it.description == description && abs(it.timestamp - start) < DOUBLE_TAP_MS }) return
         log.saveStrengthLog(start, start, kept, kind = kind.key, name = name.trim())
         if (kept.isEmpty()) return
         val sets = StrengthLog.totalSets(kept)
         val bodyKg = log.getProfile()?.weightKg?.takeIf { it > 0 } ?: StrengthLog.DEFAULT_BODY_KG
         log.addWorkoutEntry(
             WorkoutEntryEntity(
-                description = name.trim().ifBlank { StrengthLog.title(kept) },
+                description = description,
                 caloriesBurned = StrengthLog.estimateKcal(kept, bodyKg),
                 workoutType = kind.entryType,
                 setsCount = sets,
@@ -77,6 +84,58 @@ class StrengthSetsService(
             )
         )
         if (replacing.isEmpty()) UsageEvents.strengthSetsSaved("$how-no-watch")
+    }
+
+    /**
+     * "Just log it" for people building the habit: a [kind], [minutes] and [effort], no exercises.
+     * Rough calories from METs; tapping twice within two minutes logs it once.
+     */
+    suspend fun logQuick(start: Long, kind: WorkoutKind, minutes: Int, effort: Effort) {
+        val description = QuickLog.description(kind, minutes)
+        if (log.getAllWorkoutEntries().any { it.description == description && abs(it.timestamp - start) < DOUBLE_TAP_MS }) return
+        val bodyKg = log.getProfile()?.weightKg?.takeIf { it > 0 } ?: StrengthLog.DEFAULT_BODY_KG
+        log.addWorkoutEntry(
+            WorkoutEntryEntity(
+                description = description,
+                caloriesBurned = QuickLog.kcal(kind, effort, minutes, bodyKg),
+                workoutType = kind.entryType,
+                setsCount = 0,
+                repsCount = 0,
+                timestamp = start,
+                difficultyRating = effort.rating
+            )
+        )
+        UsageEvents.workoutLogged("quick")
+    }
+
+    /** A workout the person logged before, offered again as one tap ("Do it again"). */
+    data class Repeat(val entry: WorkoutEntryEntity, val exercises: List<LoggedExercise>, val kind: WorkoutKind) {
+        val title: String get() = entry.description.replaceFirstChar { it.uppercase() }
+    }
+
+    /** Up to [max] different workouts logged by hand in the last 60 days, newest first. */
+    suspend fun repeats(now: Long, max: Int = 3): List<Repeat> {
+        val own = log.getStrengthLogs().filter { it.workoutStart == it.workoutEnd }.associateBy { it.workoutStart }
+        return log.getAllWorkoutEntries()
+            .filter { it.timestamp in (now - 60L * DAY_MS)..now && it.description.isNotBlank() }
+            .sortedByDescending { it.timestamp }
+            .distinctBy { it.description.trim().lowercase() }
+            .take(max)
+            .map { e ->
+                val l = own[e.timestamp]
+                Repeat(e, l?.let { StrengthLog.decode(it.exercises) }.orEmpty(), WorkoutKind.of(l?.kind) ?: WorkoutKind.ofEntryType(e.workoutType))
+            }
+    }
+
+    /** Logs [r] again at [at], exactly as it was. */
+    suspend fun repeat(r: Repeat, at: Long) {
+        if (r.exercises.isNotEmpty()) {
+            logWorkout(at, r.exercises, "repeat", r.kind, r.entry.description)
+            return
+        }
+        if (log.getAllWorkoutEntries().any { it.description == r.entry.description && abs(it.timestamp - at) < DOUBLE_TAP_MS }) return
+        log.addWorkoutEntry(r.entry.copy(id = 0, cloudId = com.superfit.app.data.CloudIds.newId(), timestamp = at))
+        UsageEvents.workoutLogged("repeat")
     }
 
     /** Saves a workout under the person's own name; [id] given = renames or changes that one. Returns its id. */
@@ -139,6 +198,9 @@ class StrengthSetsService(
     }
 
     companion object {
+        const val DOUBLE_TAP_MS = 2 * 60 * 1000L
+        private const val DAY_MS = 24 * 60 * 60 * 1000L
+
         fun history(logs: List<StrengthLogEntity>): List<PastStrength> =
             logs.map { PastStrength(it.workoutStart, StrengthLog.decode(it.exercises)) }.filter { it.exercises.isNotEmpty() }
 

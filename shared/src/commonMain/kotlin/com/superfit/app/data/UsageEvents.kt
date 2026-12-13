@@ -35,7 +35,7 @@ object UsageEvents {
     fun mealLogged(method: String) = log("meal_logged", "method" to method)
     fun mealEdited() = log("meal_edited")
 
-    fun workoutLogged() = log("workout_logged", "method" to "voice")
+    fun workoutLogged(method: String = "voice") = log("workout_logged", "method" to method)
     fun workoutsConnected() = log("workouts_connected")
 
     /**

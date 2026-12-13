@@ -60,4 +60,14 @@ class WorkoutPlansTest {
         assertEquals("Cardio 15", WorkoutPlans.recommended(WorkoutKind.CARDIO, mostlySitting = true).first().name)
         assertTrue(WorkoutPlans.collection(WorkoutPlans.HYROX).isNotEmpty())
     }
+
+    @Test
+    fun quickLogIsKindMinutesAndEffort() {
+        assertEquals("15 min stretch & yoga", QuickLog.description(WorkoutKind.STRETCH, 15))
+        // 5 METs x 70 kg x half an hour
+        assertEquals(175.0, QuickLog.kcal(WorkoutKind.STRENGTH, Effort.MEDIUM, 30, 70.0))
+        assertTrue(QuickLog.mets(WorkoutKind.CARDIO, Effort.HARD) > QuickLog.mets(WorkoutKind.CARDIO, Effort.EASY))
+        assertEquals(Effort.HARD, Effort.of("HARD"))
+        assertEquals(Effort.MEDIUM, Effort.of(null))
+    }
 }
