@@ -34,7 +34,7 @@ enum class CardChip(val key: String, val label: String) {
 
         /** Chip order on the share screen; Roast me users see Roast before Coach. */
         fun order(style: CoachStyle): List<CardChip> =
-            if (style == CoachStyle.ROAST) listOf(HEART, STANDOUT, WEIGHTS, ROAST, COACH, JOURNEY) else listOf(HEART, STANDOUT, WEIGHTS, COACH, ROAST, JOURNEY)
+            if (style == CoachStyle.ROAST) listOf(HEART, STANDOUT, ROAST, COACH, JOURNEY, WEIGHTS) else entries.toList()
     }
 }
 
