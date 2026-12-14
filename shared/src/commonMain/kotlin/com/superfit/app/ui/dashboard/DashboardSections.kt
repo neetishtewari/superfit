@@ -602,7 +602,8 @@ fun ActivityPerformanceCard(
             )
         }
 
-        val today = vsUsual ?: com.superfit.app.domain.TodayVsUsual.of(Now.today(), state.activity.steps, emptyList(), null)
+        // Without a comparison (yesterday shown overnight), the numbers still come from the day's own workouts.
+        val today = vsUsual ?: TodayState.vsUsual(state, null, Now.today())
         val usual = today.usual
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
