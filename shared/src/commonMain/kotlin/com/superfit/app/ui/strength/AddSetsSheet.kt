@@ -927,7 +927,7 @@ private fun QuickStart(
                 .padding(vertical = 10.dp)
         ) {
             Text(
-                "Workouts picked for you, or browse all",
+                "Workouts picked for you and more",
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = colors.primaryAccent,
