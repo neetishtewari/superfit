@@ -927,7 +927,7 @@ private fun QuickStart(
                 .padding(vertical = 10.dp)
         ) {
             Text(
-                if (mostlySitting) "Want ideas? See workouts for you" else "Pick exercises or a recommended workout",
+                "Workouts picked for you, or browse all",
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = colors.primaryAccent,
