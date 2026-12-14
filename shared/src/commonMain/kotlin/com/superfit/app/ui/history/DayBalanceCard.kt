@@ -303,23 +303,21 @@ fun DayBalanceCard(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.Top
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
+                            com.superfit.app.ui.strength.WorkoutKindIcon(com.superfit.app.domain.WorkoutKind.ofEntryType(entry.workoutType), 30.dp)
+                            Column(modifier = Modifier.weight(1f).padding(start = 8.dp)) {
                                 Text(
                                     text = entry.description.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() },
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = ThemeTextPrimary
                                 )
-                                val subText = if (entry.workoutType == "Strength") {
-                                    "Strength | ${entry.setsCount} sets x ${entry.repsCount} reps"
-                                } else {
-                                    "Cardio"
-                                }
+                                val subText = com.superfit.app.ui.dashboard.workoutEntryLine(entry)
                                 Text(
                                     text = subText,
                                     fontSize = 12.sp,
                                     color = ThemeTextTertiary
                                 )
+                                com.superfit.app.ui.dashboard.LoggedWorkoutSetsLine(entry)
                             }
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -512,6 +510,7 @@ fun DayBalanceCard(
                     )
                 }
             }
+            com.superfit.app.ui.strength.MissedWorkoutSection(summary.date)
         }
     }
 }

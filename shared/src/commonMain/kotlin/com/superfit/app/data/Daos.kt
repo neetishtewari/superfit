@@ -133,6 +133,9 @@ interface WorkoutDao {
     @Query("SELECT * FROM workout_entries")
     suspend fun getAllEntries(): List<WorkoutEntryEntity>
 
+    @Query("SELECT * FROM workout_entries")
+    fun getAllEntriesFlow(): Flow<List<WorkoutEntryEntity>>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertEntries(entries: List<WorkoutEntryEntity>)
 
@@ -169,6 +172,47 @@ interface ImportedWorkoutDao {
 
     @Query("DELETE FROM imported_workouts")
     suspend fun deleteAll()
+}
+
+@Dao
+interface StrengthLogDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(log: StrengthLogEntity)
+
+    @Query("SELECT * FROM strength_logs ORDER BY workoutStart DESC")
+    fun getAllFlow(): Flow<List<StrengthLogEntity>>
+
+    @Query("SELECT * FROM strength_logs ORDER BY workoutStart DESC")
+    suspend fun getAll(): List<StrengthLogEntity>
+
+    @Query("DELETE FROM strength_logs WHERE cloudId = :cloudId")
+    suspend fun delete(cloudId: String)
+
+    // Used by the cloud restore: never overwrites a log already on the phone.
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertIfMissing(logs: List<StrengthLogEntity>)
+
+    @Query("DELETE FROM strength_logs")
+    suspend fun deleteAll()
+}
+
+@Dao
+interface SavedWorkoutDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(workout: SavedWorkoutEntity)
+
+    @Query("SELECT * FROM saved_workouts ORDER BY updatedAt DESC")
+    fun getAllFlow(): Flow<List<SavedWorkoutEntity>>
+
+    @Query("SELECT * FROM saved_workouts ORDER BY updatedAt DESC")
+    suspend fun getAll(): List<SavedWorkoutEntity>
+
+    @Query("DELETE FROM saved_workouts WHERE cloudId = :cloudId")
+    suspend fun delete(cloudId: String)
+
+    // Used by the cloud restore: never overwrites a workout already on the phone.
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertIfMissing(workouts: List<SavedWorkoutEntity>)
 }
 
 @Dao

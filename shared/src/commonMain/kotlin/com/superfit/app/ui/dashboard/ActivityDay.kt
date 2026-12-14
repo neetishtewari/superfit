@@ -24,9 +24,11 @@ object ActivityDay {
         hour: Int,
         today: LocalDate,
         todaysSleep: SleepTelemetryEntity?,
-        recentSleep: List<SleepTelemetryEntity>
+        recentSleep: List<SleepTelemetryEntity>,
+        /** A workout logged since midnight: the person's day has turned, so show it. */
+        loggedToday: Boolean = false
     ): Boolean {
-        if (todaysSleep != null || hour >= LATEST_HOUR) return false
+        if (loggedToday || todaysSleep != null || hour >= LATEST_HOUR) return false
         return tracksSleep(today, recentSleep) || hour < NO_TRACKER_HOUR
     }
 

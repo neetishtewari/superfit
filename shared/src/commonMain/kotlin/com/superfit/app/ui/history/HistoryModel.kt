@@ -89,6 +89,9 @@ class HistoryModel(
     // Workouts aren't watched by the database here, so a change to them asks for a re-read.
     private val reload = MutableStateFlow(0)
 
+    /** Reloads too when a workout is logged from anywhere (the workout sheet, the mic, a past day). */
+    private val changes = combine(reload, log.allWorkoutEntriesFlow) { r, w -> r to w.size }
+
     private val _parsing = MutableStateFlow<HistoryParsingState>(HistoryParsingState.Idle)
     val parsing: StateFlow<HistoryParsingState> = _parsing.asStateFlow()
 
@@ -121,7 +124,7 @@ class HistoryModel(
             tz
         )
 
-    val page: StateFlow<HistoryPage?> = combine(log.profileFlow, log.allNutritionEntriesFlow, month, selected, reload) { profile, meals, monthStart, day, _ ->
+    val page: StateFlow<HistoryPage?> = combine(log.profileFlow, log.allNutritionEntriesFlow, month, selected, changes) { profile, meals, monthStart, day, _ ->
         if (profile == null) return@combine null
         val tz = zone()
         val nutrition = HistoryLog.byDay(meals, tz) { it.timestamp }
@@ -142,7 +145,7 @@ class HistoryModel(
     private val period = MutableStateFlow(BodyPeriod.fromLabel(prefs.getString(ProgressLog.KEY_BODY_PERIOD, null)))
 
     /** Insights and Journey, with the person's own smart-scale readings (body fat and more) from the health app. */
-    val progress: StateFlow<ProgressPage?> = combine(log.profileFlow, log.allNutritionEntriesFlow, log.weightEntriesFlow, period, reload) { profile, meals, weights, bodyPeriod, _ ->
+    val progress: StateFlow<ProgressPage?> = combine(log.profileFlow, log.allNutritionEntriesFlow, log.weightEntriesFlow, period, changes) { profile, meals, weights, bodyPeriod, _ ->
         if (profile == null) return@combine null
         val tz = zone()
         val day = Now.today()

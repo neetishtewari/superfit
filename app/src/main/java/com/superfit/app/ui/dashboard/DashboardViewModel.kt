@@ -571,15 +571,16 @@ class DashboardViewModel(
     val showYesterday: StateFlow<Boolean> = combine(
         repository.getSleepFlow(openedOn.toString()),
         repository.getRecentSleepFlow(),
+        repository.getWorkoutEntriesForDay(openedOn),
         flow {
             while (true) {
                 emit(Unit)
                 kotlinx.coroutines.delay(60_000)
             }
         }
-    ) { night, recent, _ ->
+    ) { night, recent, logged, _ ->
         LocalDate.now() == openedOn &&
-            com.superfit.app.ui.dashboard.ActivityDay.showYesterday(java.time.LocalTime.now().hour, openedOn.toKotlinLocalDate(), night, recent)
+            com.superfit.app.ui.dashboard.ActivityDay.showYesterday(java.time.LocalTime.now().hour, openedOn.toKotlinLocalDate(), night, recent, logged.isNotEmpty())
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
     private fun dayState(day: LocalDate): Flow<DashboardUiState> = combine(
@@ -921,7 +922,8 @@ class DashboardViewModel(
     private val smartLogger = SmartLogger(
         history = { repository.getAllNutritionEntries() },
         saveMeal = { saveMeal(it) },
-        saveWorkout = { saveWorkout(it, "JUST_RIGHT") }
+        saveWorkout = { saveWorkout(it, "JUST_RIGHT") },
+        logByName = { said -> com.superfit.app.ui.strength.StrengthSetsService(repository.log).logByName(said, com.superfit.app.data.Now.millis()) }
     )
 
     private suspend fun saveMeal(result: com.superfit.app.domain.ParsedNutritionResult) {

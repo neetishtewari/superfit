@@ -3,6 +3,7 @@ package com.superfit.app.ui.dashboard
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,6 +27,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,10 +41,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.superfit.app.data.Now
+import com.superfit.app.data.WorkoutEntryEntity
 import com.superfit.app.domain.LocalFormat
+import com.superfit.app.domain.StrengthLog
+import com.superfit.app.domain.WorkoutKind
+import com.superfit.app.domain.WorkoutSets
 import com.superfit.app.domain.WorkoutView
 import com.superfit.app.theme.ElectricCyan
 import com.superfit.app.theme.SuperfitTheme
+import com.superfit.app.ui.strength.AddSetsSheet
+import com.superfit.app.ui.strength.LocalStrengthSets
+import com.superfit.app.ui.strength.StrengthSetsService
+import com.superfit.app.ui.strength.WorkoutKindIcon
 
 /** One-time card on the Activity view offering to bring in workouts from other apps. */
 @Composable
@@ -96,6 +106,8 @@ fun WorkoutConnectCard(onConnect: () -> Unit, onNotNow: () -> Unit, modifier: Mo
 @Composable
 fun ImportedWorkoutRow(workout: WorkoutView, onHide: () -> Unit, showDay: Boolean = false, onShare: (() -> Unit)? = null) {
     var menuOpen by remember { mutableStateOf(false) }
+    // Watch workouts are logged as they sync; a quiet Edit link lets people rename them or add details.
+    var editing by remember { mutableStateOf(false) }
     Box {
         Row(
             modifier = Modifier
@@ -107,7 +119,8 @@ fun ImportedWorkoutRow(workout: WorkoutView, onHide: () -> Unit, showDay: Boolea
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.Top
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            WorkoutKindIcon(importedKind(workout), 30.dp)
+            Column(modifier = Modifier.weight(1f).padding(start = 8.dp)) {
                 Text(
                     text = "${workout.title} · ${if (showDay) dayAndTimeOf(workout.startTime) else timeOf(workout.startTime)}",
                     fontSize = 13.sp,
@@ -115,9 +128,10 @@ fun ImportedWorkoutRow(workout: WorkoutView, onHide: () -> Unit, showDay: Boolea
                     color = SuperfitTheme.colors.textPrimary
                 )
                 Text(text = "${workout.detailLine} · ${workout.sourceName}", fontSize = 12.sp, color = SuperfitTheme.colors.textSecondary)
+                WorkoutSetsLine(workout, editing, onOpen = { editing = true }, onClose = { editing = false })
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                workout.exerciseKcal?.let {
+                workout.shownKcal?.let {
                     Text(
                         text = "${it.toInt()} kcal",
                         fontSize = 13.sp,
@@ -184,3 +198,167 @@ fun workoutTargetLine(targetCalories: Double, workoutKcal: Double, source: Strin
 private fun dayAndTimeOf(millis: Long): String = "${LocalFormat.weekday(Now.local(millis).date)} ${timeOf(millis)}"
 
 private fun timeOf(millis: Long): String = LocalFormat.shortClock(Now.local(millis).time)
+
+/** "Strength · 3 sets × 10 reps", "Cardio", "Hybrid". */
+fun workoutEntryLine(entry: WorkoutEntryEntity): String {
+    val kind = WorkoutKind.ofEntryType(entry.workoutType)
+    return if (entry.setsCount > 0 && entry.repsCount > 0) "${kind.label} · ${entry.setsCount} sets × ${entry.repsCount} reps" else kind.label
+}
+
+/** A watch workout's kind: what the person said it was, else Cardio for distance ones; null = not known. */
+@Composable
+private fun importedKind(workout: WorkoutView): WorkoutKind? {
+    val service = LocalStrengthSets.current
+    val logs = service?.let { s -> remember(s) { s.logs }.collectAsState(initial = emptyList()).value }.orEmpty()
+    val mine = WorkoutSets.forWorkout(logs, workout.startTime) { it.workoutStart }
+    return WorkoutKind.of(mine?.kind) ?: if (!WorkoutSets.canAddSets(workout)) WorkoutKind.CARDIO else null
+}
+
+/** "Push day · 312 reps · 18 sets · 5 exercises", or the kind when the workout has no name. */
+private fun loggedLine(name: String, kind: String, saved: List<com.superfit.app.domain.LoggedExercise>): String =
+    listOfNotNull(name.ifBlank { null } ?: WorkoutKind.of(kind)?.label, WorkoutSets.summary(saved)).joinToString(" · ")
+
+/**
+ * Under a watch workout that isn't about distance: "What was this?", or what the person said
+ * ("Push day · 312 reps · 18 sets · 5 exercises"), which opens it to change.
+ */
+@Composable
+private fun WorkoutSetsLine(workout: WorkoutView, open: Boolean, onOpen: () -> Unit, onClose: () -> Unit) {
+    val service = LocalStrengthSets.current ?: return
+    if (!WorkoutSets.canAddSets(workout)) return
+    val logs by remember(service) { service.logs }.collectAsState(initial = emptyList())
+    val mine = WorkoutSets.forWorkout(logs, workout.startTime) { it.workoutStart }
+    val saved = mine?.let { StrengthLog.decode(it.exercises) }.orEmpty()
+    // Nothing to ask: a quiet Edit link, or what was added with Edit after it.
+    Text(
+        text = if (saved.isEmpty()) "Edit" else loggedLine(mine?.name.orEmpty(), mine?.kind.orEmpty(), saved) + " · Edit",
+        fontSize = 12.sp,
+        fontWeight = if (saved.isEmpty()) FontWeight.Medium else FontWeight.Bold,
+        color = if (saved.isEmpty()) SuperfitTheme.colors.textSecondary else SuperfitTheme.colors.primaryAccent,
+        modifier = Modifier
+            .padding(top = 4.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .clickable(onClick = onOpen)
+            .padding(vertical = 4.dp)
+    )
+    if (open) {
+        AddSetsSheet(
+            service = service,
+            // Saved sets keep the start they were saved with, so editing never makes a second copy.
+            workoutStart = mine?.workoutStart ?: workout.startTime,
+            workoutEnd = mine?.workoutEnd ?: workout.merged.primary.endTime,
+            title = "${workout.title} · ${dayAndTimeOf(workout.startTime)} · ${workout.minutes} min",
+            saved = saved,
+            history = StrengthSetsService.history(logs),
+            onDismiss = onClose,
+            savedKind = WorkoutKind.of(mine?.kind),
+            savedName = mine?.name.orEmpty()
+        )
+    }
+}
+
+/**
+ * "Log gym sets": sets, reps and weights without any watch or tracker, saved as its own workout
+ * starting now. Returns what opens the sheet, or null where sets can't be logged.
+ */
+@Composable
+fun rememberGymWorkoutLauncher(): (() -> Unit)? {
+    val service = LocalStrengthSets.current ?: return null
+    val logs by remember(service) { service.logs }.collectAsState(initial = emptyList())
+    var openAt by remember { mutableStateOf<Long?>(null) }
+    openAt?.let { start ->
+        AddSetsSheet(
+            service = service,
+            workoutStart = start,
+            workoutEnd = start,
+            title = "Today ${timeOf(start)}",
+            saved = emptyList(),
+            history = StrengthSetsService.history(logs),
+            onDismiss = { openAt = null },
+            standalone = true
+        )
+    }
+    return { openAt = Now.millis() }
+}
+
+/**
+ * Under a gym workout logged without a watch: its sets ("312 reps · 18 sets · 5 exercises · Edit"),
+ * which opens them to change. Nothing for workouts logged by voice before sets existed.
+ */
+@Composable
+fun LoggedWorkoutSetsLine(entry: WorkoutEntryEntity) {
+    val service = LocalStrengthSets.current ?: return
+    val logs by remember(service) { service.logs }.collectAsState(initial = emptyList())
+    val mine = logs.firstOrNull { it.workoutStart == entry.timestamp && it.workoutEnd == entry.timestamp } ?: return
+    val saved = StrengthLog.decode(mine.exercises)
+    if (saved.isEmpty()) return
+    var open by remember { mutableStateOf(false) }
+    Text(
+        text = WorkoutSets.summary(saved) + " · Edit",
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Bold,
+        color = SuperfitTheme.colors.primaryAccent,
+        modifier = Modifier
+            .padding(top = 4.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .clickable { open = true }
+            .padding(vertical = 4.dp)
+    )
+    if (open) {
+        AddSetsSheet(
+            service = service,
+            workoutStart = entry.timestamp,
+            workoutEnd = entry.timestamp,
+            title = dayAndTimeOf(entry.timestamp),
+            saved = saved,
+            history = StrengthSetsService.history(logs),
+            onDismiss = { open = false },
+            standalone = true,
+            savedKind = WorkoutKind.of(mine.kind) ?: WorkoutKind.ofEntryType(entry.workoutType),
+            savedName = mine.name
+        )
+    }
+}
+
+/**
+ * After midnight Activity still shows yesterday; gym workouts logged since midnight are listed
+ * too, so a late-night session doesn't seem to vanish once saved.
+ */
+@Composable
+fun GymWorkoutsSinceMidnight() {
+    val service = LocalStrengthSets.current ?: return
+    val logs by remember(service) { service.logs }.collectAsState(initial = emptyList())
+    val midnight = Now.millis() - Now.local().time.toSecondOfDay() * 1000L
+    val tonight = logs.filter { it.workoutStart >= midnight && it.workoutStart == it.workoutEnd }.sortedBy { it.workoutStart }
+    if (tonight.isEmpty()) return
+    Text("Since midnight", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = SuperfitTheme.colors.textSecondary)
+    tonight.forEach { l ->
+        val saved = StrengthLog.decode(l.exercises)
+        var open by remember(l.cloudId) { mutableStateOf(false) }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(8.dp))
+                .background(SuperfitTheme.colors.textPrimary.copy(alpha = 0.03f))
+                .clickable { open = true }
+                .padding(8.dp)
+        ) {
+            Text("${l.name.ifBlank { StrengthLog.title(saved) }} · ${timeOf(l.workoutStart)}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = SuperfitTheme.colors.textPrimary)
+            Text(WorkoutSets.summary(saved) + " · Edit", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = SuperfitTheme.colors.primaryAccent)
+        }
+        if (open) {
+            AddSetsSheet(
+                service = service,
+                workoutStart = l.workoutStart,
+                workoutEnd = l.workoutEnd,
+                title = dayAndTimeOf(l.workoutStart),
+                saved = saved,
+                history = StrengthSetsService.history(logs),
+                onDismiss = { open = false },
+                standalone = true,
+                savedKind = WorkoutKind.of(l.kind),
+                savedName = l.name
+            )
+        }
+    }
+}

@@ -13,7 +13,10 @@ data class WorkoutView(
     val paceSecondsPerKm: Long?,
     val speedKmh: Double?,
     val avgHeartRate: Long?,
-    val exerciseKcal: Double?
+    /** The part above resting burn: what the food budget adds for this workout. */
+    val exerciseKcal: Double?,
+    /** The calories to show, matching what the watch app shows (see [WorkoutKcalShowsTotal]). */
+    val shownKcal: Double? = exerciseKcal
 ) {
     val startTime: Long get() = merged.primary.startTime
 
@@ -48,7 +51,8 @@ object WorkoutDisplay {
             paceSecondsPerKm = if (foot && km != null) (durationMillis / 1000.0 / km).roundToLong() else null,
             speedKmh = if (wheels && km != null) km / (durationMillis / 3_600_000.0) else null,
             avgHeartRate = w.avgHeartRate,
-            exerciseKcal = w.totalKcal?.let { WorkoutMerge.exerciseKcal(it, durationMillis, bmr) }
+            exerciseKcal = w.totalKcal?.let { WorkoutMerge.exerciseKcal(it, durationMillis, bmr) },
+            shownKcal = if (WorkoutKcalShowsTotal) w.totalKcal else w.totalKcal?.let { WorkoutMerge.exerciseKcal(it, durationMillis, bmr) }
         )
     }
 

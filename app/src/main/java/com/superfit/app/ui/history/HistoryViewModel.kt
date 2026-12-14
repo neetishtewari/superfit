@@ -15,6 +15,9 @@ import java.time.ZoneId
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate as KDate
 import kotlinx.datetime.TimeZone
@@ -152,6 +155,10 @@ class HistoryViewModel(
 
     init {
         loadData()
+        // A workout logged from the workout sheet or the mic shows on its day straight away.
+        viewModelScope.launch {
+            repository.log.allWorkoutEntriesFlow.map { it.size to it.sumOf { w -> w.timestamp } }.distinctUntilChanged().drop(1).collect { loadData() }
+        }
     }
 
     /** The calendar stops at the current month; there's nothing to show in the future. */

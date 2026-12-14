@@ -16,9 +16,12 @@ import com.superfit.app.domain.ShareCards
 import com.superfit.app.domain.ShareJourney
 import com.superfit.app.domain.SleepLink
 import com.superfit.app.domain.StrengthCardDetail
+import com.superfit.app.domain.StrengthCatalog
+import com.superfit.app.domain.StrengthLog
 import com.superfit.app.domain.WeekMark
 import com.superfit.app.domain.WorkoutHeart
 import com.superfit.app.domain.WorkoutMoments
+import com.superfit.app.domain.WorkoutSets
 import com.superfit.app.domain.WorkoutView
 import com.superfit.app.domain.currentAge
 import com.superfit.app.ui.history.ProgressLog
@@ -81,6 +84,7 @@ class WorkoutCardData(
                     .toMap()
                 SleepLink.line(workout, imported, sleep, zone) ?: WorkoutMoments.line(workout, imported, zone)
             }
+            safe("sets") { setsCard(out, workout, imported, voiceLogs, zone) }?.let { out = it }
             out = ShareCards.withDetails(out, heart, moment)
         } else {
             val entry = card.voice!!
@@ -187,18 +191,7 @@ class WorkoutCardData(
         // Health apps' strength workouts don't say what they worked, so only voice logs count here.
         val others = lastWeek.filter { StrengthTags.key(it) != StrengthTags.key(entry) }
             .flatMap { tags[StrengthTags.key(it)]?.first.orEmpty() }.toSet()
-        val week = (0..6).map { i ->
-            val d = monday.plus(DatePeriod(days = i))
-            val strengthDay = voice.any { it.workoutType == "Strength" && dateOf(it.timestamp, zone) == d } ||
-                imported.any { it.title == "Strength workout" && dateOf(it.startTime, zone) == d }
-            val cardioDay = voice.any { it.workoutType != "Strength" && dateOf(it.timestamp, zone) == d } ||
-                imported.any { it.title != "Strength workout" && dateOf(it.startTime, zone) == d && (it.title != "Walk" || it.minutes >= 30) }
-            when {
-                strengthDay -> WeekMark.STRENGTH
-                cardioDay -> WeekMark.CARDIO
-                else -> WeekMark.NONE
-            }
-        }
+        val week = week(monday, imported, voice, strengthLogStarts(), zone)
         return StrengthCardDetail.build(
             said = entry.description,
             storedReps = entry.repsCount,
@@ -208,6 +201,57 @@ class WorkoutCardData(
             week = week,
             dayIndex = monday.daysUntil(day).coerceIn(0, 6)
         )
+    }
+
+    /** Sets the person added to this watch workout, as a strength card; null when there are none. */
+    private suspend fun setsCard(
+        card: ShareCard.Activity,
+        workout: WorkoutView,
+        imported: List<WorkoutView>,
+        voice: List<WorkoutEntryEntity>,
+        zone: TimeZone
+    ): ShareCard.Activity? {
+        val logs = log.getStrengthLogs()
+        val mine = WorkoutSets.forWorkout(logs, workout.startTime) { it.workoutStart } ?: return null
+        val exercises = StrengthLog.decode(mine.exercises).filter { it.reps > 0 }
+        if (exercises.isEmpty()) return null
+        val day = dateOf(workout.startTime, zone)
+        val monday = mondayOf(day)
+        val weekAreas = logs.filter { it.cloudId != mine.cloudId && it.workoutStart in (workout.startTime - 7 * DAY)..workout.startTime }
+            .flatMap { l -> StrengthLog.decode(l.exercises).mapNotNull { it.area ?: StrengthCatalog.find(it.name)?.area } }
+            .toSet()
+        val detail = StrengthCardDetail.fromSets(
+            exercises = exercises,
+            weekAreas = weekAreas,
+            week = week(monday, imported, voice, logs.map { it.workoutStart }, zone),
+            dayIndex = monday.daysUntil(day).coerceIn(0, 6)
+        )
+        return ShareCards.withSets(card, exercises, detail)
+    }
+
+    private suspend fun strengthLogStarts(): List<Long> = safe("strength logs") { log.getStrengthLogs().map { it.workoutStart } }.orEmpty()
+
+    /** Monday to Sunday: strength days (voice-logged, a health app's strength workout, or one with sets added), then cardio. */
+    private fun week(
+        monday: LocalDate,
+        imported: List<WorkoutView>,
+        voice: List<WorkoutEntryEntity>,
+        setsStarts: List<Long>,
+        zone: TimeZone
+    ): List<WeekMark> {
+        val withSets: (WorkoutView) -> Boolean = { w -> setsStarts.any { abs(it - w.startTime) <= WorkoutSets.SAME_START_MILLIS } }
+        return (0..6).map { i ->
+            val d = monday.plus(DatePeriod(days = i))
+            val strengthDay = voice.any { it.workoutType == "Strength" && dateOf(it.timestamp, zone) == d } ||
+                imported.any { (it.title == "Strength workout" || withSets(it)) && dateOf(it.startTime, zone) == d }
+            val cardioDay = voice.any { it.workoutType != "Strength" && dateOf(it.timestamp, zone) == d } ||
+                imported.any { it.title != "Strength workout" && dateOf(it.startTime, zone) == d && (it.title != "Walk" || it.minutes >= 30) }
+            when {
+                strengthDay -> WeekMark.STRENGTH
+                cardioDay -> WeekMark.CARDIO
+                else -> WeekMark.NONE
+            }
+        }
     }
 
     private suspend fun <T> safe(what: String, block: suspend () -> T): T? = try {

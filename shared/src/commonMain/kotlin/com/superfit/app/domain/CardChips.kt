@@ -66,6 +66,22 @@ data class StrengthCardDetail(
         /** Full body covers all three shown areas. */
         fun expand(areas: Set<BodyArea>): Set<BodyArea> = if (BodyArea.FULL in areas) SHOWN.toSet() else areas.intersect(SHOWN.toSet())
 
+        /** For sets added to a watch workout: reps per exercise, and the areas they worked. */
+        fun fromSets(exercises: List<LoggedExercise>, weekAreas: Set<BodyArea>, week: List<WeekMark>, dayIndex: Int): StrengthCardDetail {
+            val list = exercises.filter { it.reps > 0 }.map { it.name to it.reps }
+            val today = expand(exercises.mapNotNull { it.area ?: StrengthCatalog.find(it.name)?.area }.toSet())
+            return StrengthCardDetail(
+                reps = StrengthLog.totalReps(exercises).takeIf { it > 0 },
+                exercises = list.take(3),
+                moreExercises = (list.size - 3).coerceAtLeast(0),
+                minutes = null,
+                today = today,
+                thisWeek = expand(weekAreas) - today,
+                week = week,
+                dayIndex = dayIndex
+            )
+        }
+
         fun build(
             said: String,
             storedReps: Int,
