@@ -241,6 +241,9 @@ object ShareCards {
         return card.copy(strength = detail, heading = "STRENGTH", bigValue = "$reps", bigUnit = "reps", stats = stats, subtitle = null)
     }
 
+    /** "2,520" for a total lifted (whole kilograms, grouped as the phone groups numbers). */
+    fun kgTotal(kg: Double): String = LocalFormat.integer(kg.roundToLong())
+
     /**
      * A workout logged in the app with its exercises (one tap, Build your own, a saved workout):
      * named as the person named it, leads with its reps (or minutes), then sets and calories,

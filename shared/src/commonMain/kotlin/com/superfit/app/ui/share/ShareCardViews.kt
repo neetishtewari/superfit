@@ -1301,6 +1301,16 @@ private fun StrengthBlock(detail: StrengthCardDetail, accent: Color, main: Color
                 if (detail.lines.size > max) {
                     Text("+${detail.lines.size - max} more", color = soft, fontSize = if (compact) 12.sp else 13.sp, maxLines = 1)
                 }
+                // With Weights on: the total lifted, like Hevy's volume ("Total lifted 2,520 kg").
+                detail.volumeKg?.takeIf { showGear }?.let { kg ->
+                    Text(
+                        "Total lifted ${ShareCards.kgTotal(kg)} kg",
+                        color = accent,
+                        fontSize = if (compact) 13.sp else 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                }
             }
         } else if (detail.exercises.isNotEmpty()) {
             val list = detail.exercises.joinToString(" · ") { (name, reps) -> "$reps $name" } +

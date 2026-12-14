@@ -84,4 +84,12 @@ class StreakCardTest {
         assertNull(ExerciseLine.of(LoggedExercise("Push-ups", sets = listOf(12, 10))).gear)
         assertEquals("12, 10 reps", ExerciseLine.of(LoggedExercise("Push-ups", sets = listOf(12, 10))).amount)
     }
+
+    @Test
+    fun volumeCountsBothDumbbells() {
+        val bench = LoggedExercise("Bench press", kind = WeightKind.PAIR, kg = 14.0, sets = listOf(10, 10, 10, 10, 10))
+        val squat = LoggedExercise("Squat", kind = WeightKind.TOTAL, kg = 40.0, sets = listOf(5))
+        assertEquals(1600.0, StrengthLog.volumeKg(listOf(bench, squat)))
+        assertNull(StrengthLog.volumeKg(listOf(LoggedExercise("Push-ups", sets = listOf(10)))))
+    }
 }

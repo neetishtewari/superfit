@@ -63,6 +63,10 @@ object StrengthLog {
 
     fun totalReps(exercises: List<LoggedExercise>): Int = exercises.sumOf { it.reps }
 
+    /** Weight × reps over every set (both dumbbells of a pair); null when no weight was logged. */
+    fun volumeKg(exercises: List<LoggedExercise>): Double? =
+        exercises.sumOf { e -> (e.kgPerRep ?: 0.0) * e.reps }.takeIf { it > 0 }
+
     /** "3 × 10", "12, 12, 9 reps" or "20 min", for cards. */
     fun amount(e: LoggedExercise): String = when {
         e.timed -> "${e.minutes ?: 0} min"

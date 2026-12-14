@@ -69,7 +69,9 @@ data class StrengthCardDetail(
     /** Index into [week] of the workout's day. */
     val dayIndex: Int,
     /** Each exercise with its sets (and weight), when the sets were logged one by one; empty for spoken reps. */
-    val lines: List<ExerciseLine> = emptyList()
+    val lines: List<ExerciseLine> = emptyList(),
+    /** Total weight lifted (weight × reps, both dumbbells of a pair), like Hevy's volume; null without weights. */
+    val volumeKg: Double? = null
 ) {
     /** Some exercise has a weight or band, so the share screen offers the Weights chip. */
     val hasGear: Boolean get() = lines.any { it.gear != null }
@@ -95,7 +97,8 @@ data class StrengthCardDetail(
                 thisWeek = expand(weekAreas) - today,
                 week = week,
                 dayIndex = dayIndex,
-                lines = lines
+                lines = lines,
+                volumeKg = StrengthLog.volumeKg(exercises)
             )
         }
 

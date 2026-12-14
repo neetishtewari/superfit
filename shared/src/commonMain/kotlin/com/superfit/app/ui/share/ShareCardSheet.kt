@@ -125,7 +125,8 @@ fun ShareCardSheet(card: ShareCard, onDismiss: () -> Unit, onShared: () -> Unit 
     // A workout card gets its heart-rate line and stand-out line once they've been read.
     var detailed by remember(card) { mutableStateOf<ShareCard.Activity?>(null) }
     LaunchedEffect(card) {
-        if (card is ShareCard.Activity && card.workout != null) {
+        // Watch workouts and workouts logged in the app (their sets, reps and week) are both filled in.
+        if (card is ShareCard.Activity && (card.workout != null || card.voice != null)) {
             detailed = host.workoutCards?.enrich(card) ?: card
         }
     }
