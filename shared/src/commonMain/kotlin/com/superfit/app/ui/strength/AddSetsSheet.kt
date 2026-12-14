@@ -27,6 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.KeyboardArrowUp
@@ -85,7 +86,10 @@ import com.superfit.app.ui.components.FieldActionButton
 import com.superfit.app.ui.components.LocalVoiceTyping
 import com.superfit.app.ui.components.MicButton
 import com.superfit.app.ui.components.SuperfitField
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** What the sheet does with the words and the list; pure so it can be tested. */
 object AddSetsEdits {
@@ -188,6 +192,8 @@ fun AddSetsSheet(
     var typingReps by remember { mutableStateOf<Int?>(null) }
     var typingMinutes by remember { mutableStateOf<Int?>(null) }
     var saving by remember { mutableStateOf(false) }
+    // What was just logged: the sheet shows a clear "Logged" for a moment, then closes.
+    var logged by remember { mutableStateOf<String?>(null) }
     val mine by remember(service) { service.savedWorkouts }.collectAsState(initial = emptyList())
     val logs by remember(service) { service.logs }.collectAsState(initial = emptyList())
     LaunchedEffect(service) { mostlySitting = service.mostlySitting() }
@@ -316,7 +322,10 @@ fun AddSetsSheet(
         scrimColor = Color.Black.copy(alpha = 0.6f),
         dragHandle = { BottomSheetDefaults.DragHandle(color = colors.textSecondary) }
     ) {
-        if (quick) {
+        val done = logged
+        if (done != null) {
+            LoggedConfirmation(done, onClose = onDismiss)
+        } else if (quick) {
             QuickStart(
                 service = service,
                 workoutStart = workoutStart,
@@ -330,7 +339,7 @@ fun AddSetsSheet(
                         readWords(words, spoken = false)
                     }
                 },
-                onDone = onDismiss
+                onDone = { label -> logged = label }
             )
         } else {
             Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
@@ -553,9 +562,19 @@ fun AddSetsSheet(
                         onClick = {
                             saving = true
                             scope.launch {
-                                if (standalone) service.logWorkout(workoutStart, kept, how, kind, name) else service.save(workoutStart, workoutEnd, kept, how, kind, name)
+                                // Finishes even if the sheet closes meanwhile, and is checked before saying "Logged".
+                                val ok = runCatching {
+                                    withContext(NonCancellable) {
+                                        if (standalone) service.logWorkout(workoutStart, kept, how, kind, name) else service.save(workoutStart, workoutEnd, kept, how, kind, name)
+                                    }
+                                }.onFailure { println("SuperfitWorkouts: saving failed: $it") }.isSuccess
                                 saving = false
-                                onDismiss()
+                                when {
+                                    !ok -> note = "Couldn't save that. Please try again."
+                                    kept.isEmpty() || !standalone -> onDismiss()
+                                    service.hasWorkoutAt(workoutStart) -> logged = name.ifBlank { StrengthLog.title(kept) }
+                                    else -> note = "That didn't save. Please try again."
+                                }
                             }
                         },
                         enabled = !saving && !reading && (kept.isNotEmpty() || hadSaved),
@@ -735,6 +754,30 @@ private fun PickRow(name: String, sub: String?, added: Boolean = false, onClick:
     }
 }
 
+/** "Logged" with what it was and where to find it; closes on its own after a moment. */
+@Composable
+private fun LoggedConfirmation(what: String, onClose: () -> Unit) {
+    val colors = SuperfitTheme.colors
+    LaunchedEffect(what) {
+        delay(1800)
+        onClose()
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .clickable(onClick = onClose)
+            .padding(horizontal = 20.dp, vertical = 28.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Icon(Icons.Default.CheckCircle, contentDescription = null, tint = colors.primaryAccent, modifier = Modifier.size(56.dp))
+        Text("Logged", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+        Text(what.replaceFirstChar { it.uppercase() }, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
+        Text("You'll find it in today's Activity.", fontSize = 13.sp, color = colors.textSecondary)
+    }
+}
+
 /**
  * The first screen of "Log a workout", kept as simple as possible: one box to type or say what
  * was done, with the person's own recent workouts suggested under it. A saved or recent workout
@@ -749,7 +792,7 @@ private fun QuickStart(
     title: String,
     mostlySitting: Boolean,
     onMore: (kind: WorkoutKind, text: String) -> Unit,
-    onDone: () -> Unit
+    onDone: (logged: String) -> Unit
 ) {
     val colors = SuperfitTheme.colors
     val scope = rememberCoroutineScope()
@@ -765,12 +808,22 @@ private fun QuickStart(
     var what by remember { mutableStateOf<String?>(null) }
     var minutes by remember { mutableStateOf<Int?>(null) }
     var saving by remember { mutableStateOf(false) }
+    var problem by remember { mutableStateOf<String?>(null) }
 
-    fun finish(block: suspend () -> Unit) {
+    /** Saves (finishing even if the screen closes), checks it's really there, then says "Logged". */
+    fun finish(label: String, block: suspend () -> Unit) {
         saving = true
+        problem = null
         scope.launch {
-            block()
-            onDone()
+            val ok = runCatching { withContext(NonCancellable) { block() } }
+                .onFailure { println("SuperfitWorkouts: logging $label failed: $it") }.isSuccess
+            if (ok && service.hasWorkoutAt(workoutStart)) {
+                onDone(label)
+            } else {
+                println("SuperfitWorkouts: $label not found after logging at $workoutStart (ok=$ok)")
+                saving = false
+                problem = "That didn't save. Please try again."
+            }
         }
     }
 
@@ -779,11 +832,11 @@ private fun QuickStart(
         if (w.isEmpty() || saving) return
         // Their own saved workout, or one of the recent ones: logged as it was, in one tap.
         WorkoutPlans.named(w, mine) { it.name }?.let {
-            finish { service.logByName(it.name, workoutStart) }
+            finish(it.name) { service.logByName(it.name, workoutStart) }
             return
         }
         repeats.firstOrNull { WorkoutPlans.plain(it.entry.description) == WorkoutPlans.plain(w) }?.let { r ->
-            finish { service.repeat(r, workoutStart) }
+            finish(r.title) { service.repeat(r, workoutStart) }
             return
         }
         // Sets and reps ("3 sets of 12 squats") are read into exercises on the next screen.
@@ -834,6 +887,7 @@ private fun QuickStart(
             modifier = Modifier.fillMaxWidth()
         )
 
+        problem?.let { Text(it, fontSize = 13.sp, color = colors.textSecondary) }
         val picked = what
         if (picked == null) {
             // The person's own recent workouts first; while typing, the ones that match.
@@ -858,7 +912,7 @@ private fun QuickStart(
             if (m != null) {
                 Text("How did it feel?", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Felt.entries.forEach { f -> Pill(f.label) { if (!saving) finish { service.logTyped(workoutStart, picked, m, f) } } }
+                    Felt.entries.forEach { f -> Pill(f.label) { if (!saving) finish("$m min $picked") { service.logTyped(workoutStart, picked, m, f) } } }
                 }
             }
         }

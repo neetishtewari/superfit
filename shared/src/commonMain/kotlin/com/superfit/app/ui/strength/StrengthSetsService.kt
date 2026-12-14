@@ -68,7 +68,11 @@ class StrengthSetsService(
         val replacing = all.filter { it.timestamp == start && it.workoutType in types }
         replacing.forEach { log.deleteWorkoutEntry(it) }
         // The same workout tapped again within two minutes is one workout, not two.
-        if (kept.isNotEmpty() && all.any { it.timestamp != start && it.description == description && abs(it.timestamp - start) < DOUBLE_TAP_MS }) return
+        if (kept.isNotEmpty() && all.any { it.timestamp != start && it.description == description && abs(it.timestamp - start) < DOUBLE_TAP_MS }) {
+            println("SuperfitWorkouts: $description already logged moments ago")
+            return
+        }
+        println("SuperfitWorkouts: logging $description at $start, ${kept.size} of ${exercises.size} exercises kept")
         log.saveStrengthLog(start, start, kept, kind = kind.key, name = name.trim())
         if (kept.isEmpty()) return
         val sets = StrengthLog.totalSets(kept)
@@ -202,6 +206,9 @@ class StrengthSetsService(
         log.saveSavedWorkout(match.copy(updatedAt = Now.millis()))
         return match.name
     }
+
+    /** Whether a workout is saved at [at] (or the same one moments before), to confirm a log really landed. */
+    suspend fun hasWorkoutAt(at: Long): Boolean = log.getAllWorkoutEntries().any { abs(it.timestamp - at) < DOUBLE_TAP_MS }
 
     /** Takes back a workout logged at [at] (the Undo after saying its name). */
     suspend fun undoLogged(at: Long) = logWorkout(at, emptyList(), "undo", WorkoutKind.STRENGTH, "")
