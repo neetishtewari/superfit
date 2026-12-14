@@ -24,8 +24,8 @@ android {
         applicationId = "com.superfit.aifitness"
         minSdk = 26
         targetSdk = 36
-        versionCode = 69
-        versionName = "1.0.65"
+        versionCode = 70
+        versionName = "1.0.66"
     }
 
     // Release signing secrets come from local.properties (gitignored) or environment variables,
