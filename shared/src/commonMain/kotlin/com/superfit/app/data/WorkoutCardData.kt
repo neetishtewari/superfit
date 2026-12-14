@@ -15,6 +15,10 @@ import com.superfit.app.domain.ShareCard
 import com.superfit.app.domain.ShareCards
 import com.superfit.app.domain.ShareJourney
 import com.superfit.app.domain.SleepLink
+import com.superfit.app.domain.StreakCard
+import com.superfit.app.domain.StreakChip
+import com.superfit.app.domain.StreakGoal
+import com.superfit.app.domain.StreakSummary
 import com.superfit.app.domain.StrengthCardDetail
 import com.superfit.app.domain.StrengthCatalog
 import com.superfit.app.domain.StrengthLog
@@ -88,7 +92,10 @@ class WorkoutCardData(
             out = ShareCards.withDetails(out, heart, moment)
         } else {
             val entry = card.voice!!
-            if (entry.workoutType == "Strength" || ActivityPatterns.exercises(entry.description).isNotEmpty()) {
+            val own = safe("own sets") { ownSetsCard(out, entry, imported, voiceLogs, zone) }
+            if (own != null) {
+                out = own
+            } else if (entry.workoutType == "Strength" || ActivityPatterns.exercises(entry.description).isNotEmpty()) {
                 safe("strength card") { strength(entry, imported, voiceLogs, zone) }?.let { out = ShareCards.withStrength(out, it) }
             }
             out = out.copy(moment = if (weekCount.n >= 3) weekCount.phrase().replaceFirstChar { it.uppercase() } else null)
@@ -125,6 +132,85 @@ class WorkoutCardData(
             }
         }
         return null
+    }
+
+    /**
+     * The streak in numbers for the streak card: goal progress during it, steps, distance and workouts,
+     * and calories and protein on the days with meals. Null when nothing can be read.
+     */
+    @OptIn(ExperimentalTime::class)
+    suspend fun streak(days: Int, kcalTarget: Double, proteinTargetG: Double): StreakSummary? {
+        if (days <= 0) return null
+        val zone = zone()
+        val today = Now.today()
+        val since = StreakCard.since(today, days)
+        val from = since.atStartOfDayIn(zone).toEpochMilliseconds()
+        val profile = safe("profile") { log.getProfile() }
+        val bmr = profile?.let { PhysiologyEngine.calculateBmr(it) } ?: 0.0
+        val meals = safe("meals") { log.getAllNutritionEntries() }.orEmpty()
+            .filter { it.timestamp >= from }
+            .groupBy { dateOf(it.timestamp, zone) }
+            .mapValues { (_, list) -> list.sumOf { it.calories } to list.sumOf { it.proteinG } }
+        val steps = safe("steps") { log.getAllActivityTelemetry() }.orEmpty()
+            .mapNotNull { a -> runCatching { LocalDate.parse(a.date) }.getOrNull()?.let { it to a.steps } }
+            .toMap()
+        val imported = safe("imported workouts") { importedViews(bmr) }.orEmpty().filter { it.startTime >= from }
+        val voice = safe("voice workouts") { log.getAllWorkoutEntries() }.orEmpty().filter { it.timestamp >= from }
+        val goal = profile?.let { safe("goal") { streakGoal(it, from, zone) } }
+        return StreakCard.summarize(
+            days = days,
+            today = today,
+            mealsByDay = meals,
+            stepsByDay = steps,
+            workouts = imported.count { it.title != "Walk" || it.minutes >= 30 } + voice.size,
+            km = imported.sumOf { it.distanceKm ?: 0.0 },
+            kcalTarget = kcalTarget,
+            proteinTargetG = proteinTargetG,
+            goal = goal
+        )
+    }
+
+    /** The coach line or the roast about the streak, written once a day for what the card shows. */
+    suspend fun streakLine(summary: StreakSummary, chips: Set<StreakChip>, chip: StreakChip): String? {
+        if (chip != StreakChip.COACH && chip != StreakChip.ROAST) return null
+        val style = if (chip == StreakChip.COACH) CardLines.coachStyle(CoachStyle.current) else CoachStyle.ROAST
+        val facts = StreakCard.facts(summary, chips)
+        val key = listOf("streak", LINES_VERSION, chip.key, Now.today().toString(), facts.hashCode().toString(), style.name).joinToString("|")
+        share.savedLine(key)?.let { return it }
+        val system = (if (chip == StreakChip.COACH) StreakCard.COACH_SYSTEM else StreakCard.ROAST_SYSTEM).trimIndent() + style.instruction()
+        val maxWords = if (chip == StreakChip.COACH) CardLines.COACH_MAX_WORDS else CardLines.ROAST_MAX_WORDS
+        repeat(2) {
+            val raw = try {
+                Ai.generate(prompt = CardLines.prompt(facts), systemInstructionText = system, isJson = false)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppLog.w(TAG, "Writing the streak line failed", e)
+                return null
+            }
+            CardLines.accept(raw, facts, maxWords)?.let {
+                share.saveLine(key, it)
+                return it
+            }
+        }
+        return null
+    }
+
+    /** How far along the weight goal is, and how much moved during the streak. Null without a goal. */
+    private suspend fun streakGoal(profile: UserProfileEntity, from: Long, zone: TimeZone): StreakGoal? {
+        if (!GoalDatePref.hasGoal(userPrefs, profile)) return null
+        val weighIns = ProgressLog.weighIns(log.getAllWeightEntries(), zone)
+        val lose = profile.targetWeightKg < profile.startingWeightKg
+        val dir = if (lose) -1.0 else 1.0
+        val total = abs(profile.targetWeightKg - profile.startingWeightKg)
+        if (total < 0.5) return null
+        val current = weighIns.lastOrNull()?.second ?: profile.weightKg
+        val done = ((current - profile.startingWeightKg) * dir).coerceIn(0.0, total)
+        val fromDay = dateOf(from, zone)
+        // The last weigh-in before the streak began (or its first one), against the latest.
+        val atStart = weighIns.lastOrNull { it.first < fromDay }?.second ?: weighIns.firstOrNull { it.first >= fromDay }?.second
+        val moved = atStart?.let { (current - it) * dir }?.takeIf { it > 0 }
+        return StreakGoal(percent = (done / total * 100).toInt().coerceIn(0, 100), kgThisStreak = moved, lose = lose, showWeight = share.showWeight)
     }
 
     /** The journey line for a roast card ("Day 34 of my journey"), or null when no goal is set. */
@@ -227,6 +313,32 @@ class WorkoutCardData(
             dayIndex = monday.daysUntil(day).coerceIn(0, 6)
         )
         return ShareCards.withSets(card, exercises, detail)
+    }
+
+    /** A workout logged in the app with its exercises saved alongside (same start): its own sets card; null otherwise. */
+    private suspend fun ownSetsCard(
+        card: ShareCard.Activity,
+        entry: WorkoutEntryEntity,
+        imported: List<WorkoutView>,
+        voice: List<WorkoutEntryEntity>,
+        zone: TimeZone
+    ): ShareCard.Activity? {
+        val logs = log.getStrengthLogs()
+        val mine = logs.firstOrNull { it.workoutStart == entry.timestamp && it.workoutEnd == it.workoutStart } ?: return null
+        val exercises = StrengthLog.decode(mine.exercises).filter { it.reps > 0 || it.timed }
+        if (exercises.isEmpty()) return null
+        val day = dateOf(entry.timestamp, zone)
+        val monday = mondayOf(day)
+        val weekAreas = logs.filter { it.cloudId != mine.cloudId && it.workoutStart in (entry.timestamp - 7 * DAY)..entry.timestamp }
+            .flatMap { l -> StrengthLog.decode(l.exercises).mapNotNull { it.area ?: StrengthCatalog.find(it.name)?.area } }
+            .toSet()
+        val detail = StrengthCardDetail.fromSets(
+            exercises = exercises,
+            weekAreas = weekAreas,
+            week = week(monday, imported, voice, logs.map { it.workoutStart }, zone),
+            dayIndex = monday.daysUntil(day).coerceIn(0, 6)
+        )
+        return ShareCards.withOwnSets(card, entry.description, exercises, detail)
     }
 
     private suspend fun strengthLogStarts(): List<Long> = safe("strength logs") { log.getStrengthLogs().map { it.workoutStart } }.orEmpty()

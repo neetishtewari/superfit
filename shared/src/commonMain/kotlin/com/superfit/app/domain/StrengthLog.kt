@@ -62,6 +62,21 @@ data class LoggedExercise(
 object StrengthLog {
 
     fun totalReps(exercises: List<LoggedExercise>): Int = exercises.sumOf { it.reps }
+
+    /** "3 × 10", "12, 12, 9 reps" or "20 min", for cards. */
+    fun amount(e: LoggedExercise): String = when {
+        e.timed -> "${e.minutes ?: 0} min"
+        e.sets.isEmpty() -> ""
+        e.sets.all { it == e.sets.first() } -> "${e.sets.size} × ${e.sets.first()}"
+        else -> "${e.setsLabel} reps"
+    }
+
+    /** "2 × 7 kg", "40 kg" or "Medium band"; null for body weight or when no weight was logged. */
+    fun gear(e: LoggedExercise): String? = when {
+        e.kind == WeightKind.BAND && e.band != null -> "${e.band.replaceFirstChar { it.uppercase() }} band"
+        e.kind != WeightKind.BODY && e.kg != null && e.kg > 0 -> e.weightLabel
+        else -> null
+    }
     fun totalSets(exercises: List<LoggedExercise>): Int = exercises.sumOf { it.sets.size }
 
     /** The body areas the exercises worked. */

@@ -21,7 +21,10 @@ data class CardStat(
     val progress: Float? = null
 )
 
-/** What a share picture shows. Weight and calories eaten are never on a card. */
+/** The streak card's targets, from what Today shows. */
+data class StreakAsk(val kcalTarget: Double, val proteinTargetG: Double)
+
+/** What a share picture shows. Weight and calories eaten only when the person adds them (streak card chips, weight setting). */
 sealed interface ShareCard {
     val dateLine: String
 
@@ -41,13 +44,17 @@ sealed interface ShareCard {
         /** A short version of a long roast, for a photo card; null until written. */
         val shortRoast: String? = null,
         /** The numbers the AI says the roast is about, by label; null until it answers (word matching till then). */
-        val picked: List<String>? = null
+        val picked: List<String>? = null,
+        /** Set for the streak card: the targets its averages are measured against. Its tiles and line come from the share screen. */
+        val streak: StreakAsk? = null
     ) : ShareCard {
+        val isStreak: Boolean get() = streak != null
+
         /** The roast, when this is a roast card and the Roast chip is on. */
         val shownRoast: String? get() = coachLine?.takeIf { roast && DayChip.ROAST in chips && it.isNotBlank() }
 
         /** A roast card with the roast off is just the day's numbers. */
-        val asDay: Daily get() = if (roast && shownRoast == null) copy(roast = false, coachLine = null) else this
+        val asDay: Daily get() = if (roast && shownRoast == null && streak == null) copy(roast = false, coachLine = null) else this
 
         /** The numbers under a roast: only the ones it talks about, and only when Numbers is on. */
         val roastTiles: List<CardStat> get() = when {
@@ -232,6 +239,31 @@ object ShareCards {
         val time = card.workout?.let { CardStat("TIME", "${it.minutes}", "min") }
         val stats = listOfNotNull(time, CardStat("SETS", "${StrengthLog.totalSets(exercises)}")) + card.stats.filter { it.label != "TIME" }
         return card.copy(strength = detail, heading = "STRENGTH", bigValue = "$reps", bigUnit = "reps", stats = stats, subtitle = null)
+    }
+
+    /**
+     * A workout logged in the app with its exercises (one tap, Build your own, a saved workout):
+     * named as the person named it, leads with its reps (or minutes), then sets and calories,
+     * and lists each exercise with its sets.
+     */
+    fun withOwnSets(card: ShareCard.Activity, name: String, exercises: List<LoggedExercise>, detail: StrengthCardDetail): ShareCard.Activity {
+        if (detail.lines.isEmpty()) return card
+        val reps = StrengthLog.totalReps(exercises)
+        val sets = StrengthLog.totalSets(exercises)
+        val kcal = card.voice?.caloriesBurned?.roundToInt()?.takeIf { it > 0 }
+        val (big, unit) = when {
+            reps > 0 -> "$reps" to "reps"
+            detail.minutes != null -> "${detail.minutes}" to "min"
+            else -> return card
+        }
+        val stats = buildList {
+            if (sets > 0) add(CardStat("SETS", "$sets"))
+            add(CardStat("EXERCISES", "${detail.lines.size}"))
+            if (reps > 0) detail.minutes?.let { add(CardStat("TIME", "$it", "min")) }
+            kcal?.let { add(CardStat("BURNED", "$it", "kcal")) }
+        }
+        val heading = name.trim().ifBlank { "Strength" }.let(LocalFormat::uppercase)
+        return card.copy(strength = detail, heading = heading, bigValue = big, bigUnit = unit, stats = stats, subtitle = null)
     }
 
     /** Adds the heart-rate line (and its peak, next to the average) and the stand-out line. */

@@ -33,7 +33,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.superfit.app.data.Now
 import com.superfit.app.data.UsageEvents
-import com.superfit.app.domain.CoachStyle
 import com.superfit.app.domain.LogKind
 import com.superfit.app.domain.PersonalBest
 import com.superfit.app.domain.ShareCard
@@ -82,7 +81,6 @@ fun TodayScreen(
     val usualDay by model.usualDay.collectAsState()
     val yesterdayState by model.yesterdayState.collectAsState()
     val showYesterday by model.showYesterday.collectAsState()
-    val coachStyle by model.coachStyle.collectAsState()
     val stepGoal by model.stepGoal.collectAsState()
     val stepGoalNoteDismissedOn by model.stepGoalNoteDismissedOn.collectAsState()
     val coaching by model.coaching.collectAsState()
@@ -260,7 +258,7 @@ fun TodayScreen(
                         ),
                         prefs = model.prefs
                     )
-                    StreakHeaderCard(streakState = s.streakState, onShare = { shareCard = dailyShareCard(s, coaching) })
+                    StreakHeaderCard(streakState = s.streakState, onShare = { shareCard = streakShareCard(s) })
                     NutrientLedgerCard(state = s)
                     WeightQuickRow(
                         currentWeightKg = s.weightMetrics.currentWeightKg,
@@ -272,7 +270,7 @@ fun TodayScreen(
                         coachingState = coaching,
                         onRefresh = model::refreshCoachingInsight,
                         onOpenChat = onOpenCoach?.let { open -> { open(false) } },
-                        onRoast = onOpenCoach?.takeIf { coachStyle == CoachStyle.ROAST }?.let { open -> { open(true) } }
+                        onRoast = onOpenCoach?.let { open -> { open(true) } }
                     )
                     TrackMealsCard(
                         state = s,
