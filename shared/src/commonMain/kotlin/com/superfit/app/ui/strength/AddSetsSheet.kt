@@ -680,25 +680,33 @@ fun AddSetsSheet(
 @Composable
 private fun WorkoutChoiceRow(title: String, line: String, kind: WorkoutKind, mine: Boolean = false, build: Boolean = false, onClick: () -> Unit) {
     val colors = SuperfitTheme.colors
+    // "Build your own" is an action, not a workout: no fill, a green outline, green title.
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .padding(top = if (build) 6.dp else 0.dp)
             .clip(RoundedCornerShape(12.dp))
-            .background(if (mine) colors.brandSoft else colors.textPrimary.copy(alpha = 0.03f))
+            .then(
+                if (build) {
+                    Modifier.border(1.5.dp, colors.primaryAccent.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+                } else {
+                    Modifier.background(if (mine) colors.brandSoft else colors.textPrimary.copy(alpha = 0.03f))
+                }
+            )
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         if (build) {
-            Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(colors.textPrimary.copy(alpha = 0.06f)), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(colors.brandSoft), contentAlignment = Alignment.Center) {
                 Icon(Icons.Default.Add, contentDescription = null, tint = colors.primaryAccent, modifier = Modifier.size(20.dp))
             }
         } else {
             WorkoutKindIcon(kind)
         }
         Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+            Text(title, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (build) colors.primaryAccent else colors.textPrimary)
             Text(line, fontSize = 12.sp, color = colors.textSecondary, maxLines = 2)
         }
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = colors.textSecondary)
