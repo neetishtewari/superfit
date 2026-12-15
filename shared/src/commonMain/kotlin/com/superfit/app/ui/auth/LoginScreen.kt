@@ -28,6 +28,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
@@ -64,6 +65,7 @@ import com.superfit.app.theme.SuperfitTheme
 import com.superfit.app.ui.components.PrimaryButton
 import com.superfit.app.ui.components.SuperfitBrandHeader
 import com.superfit.app.ui.components.SuperfitField
+import com.superfit.app.ui.settings.DataSafeScreen
 import com.superfit.shared.resources.Res
 import com.superfit.shared.resources.ic_google_logo
 import org.jetbrains.compose.resources.painterResource
@@ -86,6 +88,7 @@ fun LoginScreen(
     val scrollState = rememberScrollState()
 
     var showForgotPasswordDialog by remember { mutableStateOf(false) }
+    var showDataSafe by remember { mutableStateOf(false) }
     var resetEmail by remember { mutableStateOf("") }
     var resetSuccessMessage by remember { mutableStateOf<String?>(null) }
     var resetErrorMessage by remember { mutableStateOf<String?>(null) }
@@ -293,6 +296,23 @@ fun LoginScreen(
                         .padding(horizontal = 4.dp, vertical = 6.dp)
                 )
             }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { showDataSafe = true }
+                    .padding(vertical = 8.dp)
+            ) {
+                Icon(Icons.Filled.VerifiedUser, contentDescription = null, tint = colors.primaryAccent, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("How we keep your data safe", color = colors.primaryAccent, style = MaterialTheme.typography.labelLarge)
+            }
+        }
+
+        if (showDataSafe) {
+            DataSafeScreen(onBack = { showDataSafe = false })
         }
 
         if (showForgotPasswordDialog) {

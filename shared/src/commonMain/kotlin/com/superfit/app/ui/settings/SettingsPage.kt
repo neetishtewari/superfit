@@ -74,6 +74,11 @@ fun SettingsPage(
 ) {
     val state by model.state.collectAsState()
     val stepGoal by model.stepGoal.collectAsState()
+    var showDataSafe by remember { mutableStateOf(false) }
+    if (showDataSafe) {
+        DataSafeScreen(onBack = { showDataSafe = false })
+        return
+    }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -155,10 +160,9 @@ fun SettingsPage(
         SharingSettingsCard()
         InviteCard()
 
-        usageReports?.let { on ->
-            SettingsGroupLabel("Privacy")
-            UsageReportsCard(enabled = on, onChange = onUsageReports)
-        }
+        SettingsGroupLabel("Privacy")
+        DataSafeRow(onClick = { showDataSafe = true })
+        usageReports?.let { on -> UsageReportsCard(enabled = on, onChange = onUsageReports) }
 
         HelpFeedbackSettings()
         SettingsGroupLabel("Health info")
