@@ -186,11 +186,13 @@ class LogRepository(
         exercises: List<LoggedExercise>,
         now: Long = Now.millis(),
         kind: String = "",
-        name: String = ""
+        name: String = "",
+        /** Keep the row with no exercises (a watch workout the person only renamed or gave a type). */
+        keepEmpty: Boolean = false
     ) {
         val existing = db.strengthLogDao().getAll().filter { it.workoutStart == workoutStart }
         val kept = StrengthLog.cleaned(exercises)
-        if (kept.isEmpty()) {
+        if (kept.isEmpty() && !keepEmpty) {
             existing.forEach {
                 db.strengthLogDao().delete(it.cloudId)
                 backup.deleteStrengthLog(it.cloudId)

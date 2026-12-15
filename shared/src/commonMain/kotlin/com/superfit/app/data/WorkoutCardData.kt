@@ -10,6 +10,7 @@ import com.superfit.app.domain.CardLines
 import com.superfit.app.domain.CoachStyle
 import com.superfit.app.domain.GoalForecast
 import com.superfit.app.domain.HeartSample
+import com.superfit.app.domain.LocalFormat
 import com.superfit.app.domain.PhysiologyEngine
 import com.superfit.app.domain.ShareCard
 import com.superfit.app.domain.ShareCards
@@ -89,6 +90,10 @@ class WorkoutCardData(
                 SleepLink.line(workout, imported, sleep, zone) ?: WorkoutMoments.line(workout, imported, zone)
             }
             safe("sets") { setsCard(out, workout, imported, voiceLogs, zone) }?.let { out = it }
+            // The name the person gave this watch workout ("Push day") heads its card.
+            safe("name") { WorkoutSets.forWorkout(log.getStrengthLogs(), workout.startTime) { it.workoutStart }?.name }
+                ?.takeIf { it.isNotBlank() }
+                ?.let { out = out.copy(heading = LocalFormat.uppercase(it.trim())) }
             out = ShareCards.withDetails(out, heart, moment)
         } else {
             val entry = card.voice!!
@@ -309,7 +314,7 @@ class WorkoutCardData(
         val detail = StrengthCardDetail.fromSets(
             exercises = exercises,
             weekAreas = weekAreas,
-            week = week(monday, imported, voice, logs.map { it.workoutStart }, zone),
+            week = week(monday, imported, voice, logs.filter { it.exercises.length > 2 }.map { it.workoutStart }, zone),
             dayIndex = monday.daysUntil(day).coerceIn(0, 6)
         )
         return ShareCards.withSets(card, exercises, detail)
@@ -335,13 +340,13 @@ class WorkoutCardData(
         val detail = StrengthCardDetail.fromSets(
             exercises = exercises,
             weekAreas = weekAreas,
-            week = week(monday, imported, voice, logs.map { it.workoutStart }, zone),
+            week = week(monday, imported, voice, logs.filter { it.exercises.length > 2 }.map { it.workoutStart }, zone),
             dayIndex = monday.daysUntil(day).coerceIn(0, 6)
         )
         return ShareCards.withOwnSets(card, entry.description, exercises, detail)
     }
 
-    private suspend fun strengthLogStarts(): List<Long> = safe("strength logs") { log.getStrengthLogs().map { it.workoutStart } }.orEmpty()
+    private suspend fun strengthLogStarts(): List<Long> = safe("strength logs") { log.getStrengthLogs().filter { it.exercises.length > 2 }.map { it.workoutStart } }.orEmpty()
 
     /** Monday to Sunday: strength days (voice-logged, a health app's strength workout, or one with sets added), then cardio. */
     private fun week(

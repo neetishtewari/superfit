@@ -37,7 +37,8 @@ data class ActivityFact(
             title = view.title,
             minutes = view.minutes,
             distanceKm = view.distanceKm,
-            kcal = view.exerciseKcal ?: 0.0,
+            // The number the watch app shows, as on the workout row; the food budget still adds only the part above resting burn.
+            kcal = view.shownKcal ?: view.exerciseKcal ?: 0.0,
             paceSecondsPerKm = view.paceSecondsPerKm,
             isRun = view.title == "Run",
             avgHeartRate = view.avgHeartRate?.takeIf { it in 40..220 },

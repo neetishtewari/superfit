@@ -179,6 +179,8 @@ fun AddSetsSheet(
     // A new workout without a watch starts on the clean "just log it" screen; exercises are one tap away.
     var quick by remember(workoutStart) { mutableStateOf(standalone && saved.isEmpty() && savedName.isBlank()) }
     var showHyrox by remember { mutableStateOf(false) }
+    // Editing a watch workout starts on its name, type and an "Add exercises" row; ready-made workouts stay folded.
+    var showChoices by remember(workoutStart) { mutableStateOf(standalone) }
     var showMore by remember { mutableStateOf(false) }
     var naming by remember { mutableStateOf<String?>(null) }
     var mostlySitting by remember { mutableStateOf(false) }
@@ -214,7 +216,8 @@ fun AddSetsSheet(
     /** Opens a saved or recommended workout: everything ticked, each exercise as it was last time. */
     fun open(exercises: List<LoggedExercise>, planName: String, planKind: WorkoutKind, id: String?) {
         list = exercises.map { StrengthDefaults.asLastTime(it, earlier, before, dumbbellKg) }
-        name = planName
+        // A name typed for a watch workout stays; otherwise it takes the picked workout's name.
+        if (standalone || name.isBlank()) name = planName
         kind = planKind
         myId = id
         skipped = emptySet()
@@ -352,7 +355,7 @@ fun AddSetsSheet(
                         .padding(bottom = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    if (list.isEmpty()) {
+                    if (list.isEmpty() || !standalone) {
                         Text(if (standalone) "Log a workout" else "Edit workout", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
                     } else {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -382,27 +385,42 @@ fun AddSetsSheet(
                         fontSize = 13.sp,
                         color = colors.textSecondary
                     )
+                    if (!standalone) {
+                        // Rename the watch's "Workout" to "Push day", "Hyrox", "Badminton"...
+                        Text("Name", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                        SuperfitField(
+                            value = name,
+                            onValueChange = { name = it.take(40) },
+                            singleLine = true,
+                            placeholder = { Text("e.g. Push day, Badminton") },
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Text("Type", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                    }
 
-                    SuperfitField(
-                        value = text,
-                        onValueChange = { text = it },
-                        placeholder = { Text("Say or type a workout, or its name") },
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                        keyboardActions = KeyboardActions(onDone = { readWords(text, spoken = false) }),
-                        trailingIcon = {
-                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(end = 6.dp)) {
-                                if (reading) {
-                                    CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp, color = colors.primaryAccent)
-                                    Spacer(Modifier.width(8.dp))
-                                } else if (text.isBlank() && startVoice != null) {
-                                    MicButton(onClick = startVoice, contentDescription = "Say your workout")
-                                } else {
-                                    FieldActionButton(Icons.Default.Check, "Add", enabled = text.isNotBlank(), onClick = { readWords(text, spoken = false) })
+                    if (standalone || building || list.isNotEmpty()) {
+                        SuperfitField(
+                            value = text,
+                            onValueChange = { text = it },
+                            placeholder = { Text("Say or type a workout, or its name") },
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(onDone = { readWords(text, spoken = false) }),
+                            trailingIcon = {
+                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(end = 6.dp)) {
+                                    if (reading) {
+                                        CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp, color = colors.primaryAccent)
+                                        Spacer(Modifier.width(8.dp))
+                                    } else if (text.isBlank() && startVoice != null) {
+                                        MicButton(onClick = startVoice, contentDescription = "Say your workout")
+                                    } else {
+                                        FieldActionButton(Icons.Default.Check, "Add", enabled = text.isNotBlank(), onClick = { readWords(text, spoken = false) })
+                                    }
                                 }
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                     note?.let { Text(it, fontSize = 12.sp, color = colors.textSecondary) }
 
                     // Kinds: the main three, More for the rest. Picking one only filters what's offered.
@@ -412,7 +430,22 @@ fun AddSetsSheet(
                         if (shown.size < WorkoutKind.entries.size) Pill("More") { showMore = true }
                     }
 
-                    if (list.isEmpty() && !building) {
+                    if (list.isEmpty() && !building && !showChoices) {
+                        WorkoutChoiceRow("Add exercises", "Optional: sets, reps and weights, by voice or by picking", kind, build = true) {
+                            building = true
+                            how = "picked"
+                        }
+                        Text(
+                            "Or fill it from My workouts or a recommended one",
+                            fontSize = 13.sp,
+                            color = colors.primaryAccent,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable { showChoices = true }
+                                .padding(vertical = 6.dp)
+                        )
+                    } else if (list.isEmpty() && !building) {
                         val myOfKind = mine.filter { (WorkoutKind.of(it.kind) ?: WorkoutKind.STRENGTH) == kind }
                         if (myOfKind.isNotEmpty()) {
                             Text("My workouts", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
@@ -437,7 +470,7 @@ fun AddSetsSheet(
                         }
                         WorkoutChoiceRow("Build your own", "Pick any exercises, then name it if you like", kind, build = true) {
                             building = true
-                            name = ""
+                            if (standalone) name = ""
                             how = "picked"
                         }
                     } else {
@@ -577,7 +610,7 @@ fun AddSetsSheet(
                                 }
                             }
                         },
-                        enabled = !saving && !reading && (kept.isNotEmpty() || hadSaved),
+                        enabled = !saving && !reading && (kept.isNotEmpty() || hadSaved || (!standalone && (name.isNotBlank() || savedName.isNotBlank()))),
                         colors = ButtonDefaults.buttonColors(containerColor = colors.primaryAccent, contentColor = Color.White),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
@@ -586,7 +619,8 @@ fun AddSetsSheet(
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(
                                 when {
-                                    kept.isEmpty() && hadSaved -> if (standalone) "Delete this workout" else "Remove sets"
+                                    kept.isEmpty() && hadSaved && standalone -> "Delete this workout"
+                                    kept.isEmpty() && hadSaved && name.isBlank() -> "Remove sets"
                                     standalone -> "Log it"
                                     else -> "Save"
                                 },

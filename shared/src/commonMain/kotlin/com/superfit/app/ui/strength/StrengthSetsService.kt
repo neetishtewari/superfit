@@ -47,7 +47,8 @@ class StrengthSetsService(
      * when the person said them; an empty list removes it. [how]: typed, voice, repeat, picked.
      */
     suspend fun save(start: Long, end: Long, exercises: List<LoggedExercise>, how: String, kind: WorkoutKind? = null, name: String = "") {
-        log.saveStrengthLog(start, end, exercises, kind = kind?.key.orEmpty(), name = name.trim())
+        // A name alone is kept: the watch workout is shown under that name, with or without sets.
+        log.saveStrengthLog(start, end, exercises, kind = kind?.key.orEmpty(), name = name.trim(), keepEmpty = name.isNotBlank())
         if (StrengthLog.cleaned(exercises).isNotEmpty()) UsageEvents.strengthSetsSaved(how)
     }
 
