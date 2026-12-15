@@ -50,7 +50,7 @@ class NutritionParser {
         // Newest first, so a meal the user corrected wins over older logs of the same words.
         val cached = RepeatMealCache.findRepeatMeal(input, history.sortedByDescending { it.timestamp })
         if (cached != null) {
-            AppLog.d("NutritionParser", "Instant local repeat cache hit for '$input' -> ${cached.foodText} (${cached.calories} kcal)")
+            AppLog.d("NutritionParser", "Instant local repeat cache hit")
             return cached
         }
 

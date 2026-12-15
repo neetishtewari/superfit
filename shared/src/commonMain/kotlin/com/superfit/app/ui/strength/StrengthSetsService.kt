@@ -8,6 +8,7 @@ import com.superfit.app.data.StrengthLogEntity
 import com.superfit.app.data.UsageEvents
 import com.superfit.app.data.WorkoutEntryEntity
 import com.superfit.app.domain.Ai
+import com.superfit.app.domain.AppLog
 import com.superfit.app.domain.Felt
 import com.superfit.app.domain.LoggedExercise
 import com.superfit.app.domain.PastStrength
@@ -70,10 +71,10 @@ class StrengthSetsService(
         replacing.forEach { log.deleteWorkoutEntry(it) }
         // The same workout tapped again within two minutes is one workout, not two.
         if (kept.isNotEmpty() && all.any { it.timestamp != start && it.description == description && abs(it.timestamp - start) < DOUBLE_TAP_MS }) {
-            println("SuperfitWorkouts: $description already logged moments ago")
+            AppLog.d("SuperfitWorkouts", "$description already logged moments ago")
             return
         }
-        println("SuperfitWorkouts: logging $description at $start, ${kept.size} of ${exercises.size} exercises kept")
+        AppLog.d("SuperfitWorkouts", "logging $description at $start, ${kept.size} of ${exercises.size} exercises kept")
         log.saveStrengthLog(start, start, kept, kind = kind.key, name = name.trim())
         if (kept.isEmpty()) return
         val sets = StrengthLog.totalSets(kept)
