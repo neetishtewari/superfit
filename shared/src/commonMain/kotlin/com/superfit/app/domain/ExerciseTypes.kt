@@ -6,6 +6,28 @@ package com.superfit.app.domain
  * fixed by Health Connect; a test in the app checks each one against the library.
  */
 object ExerciseTypes {
+    const val OTHER_WORKOUT = 0
+    const val BASEBALL = 4
+    const val FENCING = 27
+    const val FOOTBALL_AMERICAN = 28
+    const val FOOTBALL_AUSTRALIAN = 29
+    const val FRISBEE_DISC = 31
+    const val GUIDED_BREATHING = 33
+    const val HANDBALL = 35
+    const val ICE_HOCKEY = 38
+    const val ICE_SKATING = 39
+    const val PARAGLIDING = 47
+    const val RACQUETBALL = 50
+    const val ROLLER_HOCKEY = 52
+    const val RUGBY = 55
+    const val SAILING = 58
+    const val SCUBA_DIVING = 59
+    const val SKATING = 60
+    const val SNOWBOARDING = 62
+    const val SNOWSHOEING = 63
+    const val SOFTBALL = 65
+    const val WATER_POLO = 80
+    const val WHEELCHAIR = 82
     const val BADMINTON = 2
     const val BASKETBALL = 5
     const val BIKING = 8
