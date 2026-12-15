@@ -568,7 +568,7 @@ class TodayModel(
             proteinStillNeeded = current?.let { (it.macroTargets.proteinG - it.proteinEaten).toInt() } ?: 0,
             workedOutToday = current != null && (current.workoutList.isNotEmpty() || current.importedWorkouts.isNotEmpty()),
             hasTodayTip = _coaching.value is CoachingInsightState.Success
-        ).let { if (_coachStyle.value == CoachStyle.ROAST) listOf(CoachChat.ROAST_MY_DAY) + it else it }
+        ).let { CoachChat.withRoast(it, _coachStyle.value) }
     }
 
     init {

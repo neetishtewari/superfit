@@ -8,7 +8,10 @@ enum class CardChip(val key: String, val label: String) {
     STANDOUT("standout", "Stand-out"),
     COACH("coach", "Coach"),
     ROAST("roast", "Roast"),
-    JOURNEY("journey", "Journey");
+    JOURNEY("journey", "Journey"),
+
+    /** Weights and equipment next to each exercise; off until picked, offered only when some were logged. */
+    WEIGHTS("weights", "Weights");
 
     companion object {
         fun of(key: String): CardChip? = entries.firstOrNull { it.key == key.trim() }
@@ -31,7 +34,14 @@ enum class CardChip(val key: String, val label: String) {
 
         /** Chip order on the share screen; Roast me users see Roast before Coach. */
         fun order(style: CoachStyle): List<CardChip> =
-            if (style == CoachStyle.ROAST) listOf(HEART, STANDOUT, ROAST, COACH, JOURNEY) else entries.toList()
+            if (style == CoachStyle.ROAST) listOf(HEART, STANDOUT, ROAST, COACH, JOURNEY, WEIGHTS) else entries.toList()
+    }
+}
+
+/** One exercise on a strength card: "Bench press", "3 × 10", and "2 × 7 kg" when a weight or band was logged. */
+data class ExerciseLine(val name: String, val amount: String, val gear: String?) {
+    companion object {
+        fun of(e: LoggedExercise): ExerciseLine = ExerciseLine(e.name, StrengthLog.amount(e), StrengthLog.gear(e))
     }
 }
 
@@ -57,8 +67,15 @@ data class StrengthCardDetail(
     /** Monday to Sunday of the workout's week. */
     val week: List<WeekMark>,
     /** Index into [week] of the workout's day. */
-    val dayIndex: Int
+    val dayIndex: Int,
+    /** Each exercise with its sets (and weight), when the sets were logged one by one; empty for spoken reps. */
+    val lines: List<ExerciseLine> = emptyList(),
+    /** Total weight lifted (weight × reps, both dumbbells of a pair), like Hevy's volume; null without weights. */
+    val volumeKg: Double? = null
 ) {
+    /** Some exercise has a weight or band, so the share screen offers the Weights chip. */
+    val hasGear: Boolean get() = lines.any { it.gear != null }
+
     companion object {
         /** The three areas the card shows. */
         val SHOWN = listOf(BodyArea.UPPER, BodyArea.LOWER, BodyArea.CORE)
@@ -69,16 +86,19 @@ data class StrengthCardDetail(
         /** For sets added to a watch workout: reps per exercise, and the areas they worked. */
         fun fromSets(exercises: List<LoggedExercise>, weekAreas: Set<BodyArea>, week: List<WeekMark>, dayIndex: Int): StrengthCardDetail {
             val list = exercises.filter { it.reps > 0 }.map { it.name to it.reps }
+            val lines = exercises.filter { it.reps > 0 || it.timed }.map(ExerciseLine::of)
             val today = expand(exercises.mapNotNull { it.area ?: StrengthCatalog.find(it.name)?.area }.toSet())
             return StrengthCardDetail(
                 reps = StrengthLog.totalReps(exercises).takeIf { it > 0 },
                 exercises = list.take(3),
                 moreExercises = (list.size - 3).coerceAtLeast(0),
-                minutes = null,
+                minutes = exercises.mapNotNull { it.minutes }.sum().takeIf { it > 0 },
                 today = today,
                 thisWeek = expand(weekAreas) - today,
                 week = week,
-                dayIndex = dayIndex
+                dayIndex = dayIndex,
+                lines = lines,
+                volumeKg = StrengthLog.volumeKg(exercises)
             )
         }
 

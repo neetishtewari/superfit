@@ -239,7 +239,7 @@ class DashboardViewModel(
             proteinStillNeeded = state?.let { (it.macroTargets.proteinG - it.proteinEaten).toInt() } ?: 0,
             workedOutToday = state != null && (state.workoutList.isNotEmpty() || state.importedWorkouts.isNotEmpty()),
             hasTodayTip = _coachingState.value is CoachingInsightState.Success
-        ).let { if (_coachStyle.value == com.superfit.app.domain.CoachStyle.ROAST) listOf(ROAST_MY_DAY) + it else it }
+        ).let { com.superfit.app.domain.CoachChat.withRoast(it, _coachStyle.value) }
     }
 
     /**
@@ -274,7 +274,7 @@ class DashboardViewModel(
                     com.superfit.app.domain.AiChatTurn(fromUser = it.fromUser, text = it.text)
                 }
                 val raw = com.superfit.app.domain.Ai.chat(
-                    systemInstructionText = coachChatInstruction(currentState, before),
+                    systemInstructionText = coachChatInstruction(currentState, before, question),
                     history = history,
                     message = question
                 )
@@ -387,7 +387,8 @@ class DashboardViewModel(
     /** The coach chat's instructions: the user's live numbers, their own logs and notes, and the rules (shared with the iPhone). */
     private suspend fun coachChatInstruction(
         currentState: DashboardUiState.Success,
-        conversation: List<com.superfit.app.domain.ChatEntry>
+        conversation: List<com.superfit.app.domain.ChatEntry>,
+        question: String = ""
     ): String {
         val today = LocalDate.now().toKotlinLocalDate()
         return com.superfit.app.ui.dashboard.CoachChatPrompt.instruction(
@@ -410,7 +411,8 @@ class DashboardViewModel(
                 notes = _coachNotes.value,
                 todayTip = (_coachingState.value as? CoachingInsightState.Success)?.insight ?: CoachInsightStore.loadForDay(userPrefs(appContext), today),
                 conversation = conversation
-            )
+            ),
+            com.superfit.app.domain.CoachChat.styleFor(question, com.superfit.app.domain.CoachStyle.current)
         )
     }
 

@@ -25,7 +25,7 @@ class CardChipsTest {
 
     @Test
     fun roastMeUsersSeeRoastBeforeCoach() {
-        assertEquals(listOf(CardChip.HEART, CardChip.STANDOUT, CardChip.ROAST, CardChip.COACH, CardChip.JOURNEY), CardChip.order(CoachStyle.ROAST))
+        assertEquals(listOf(CardChip.HEART, CardChip.STANDOUT, CardChip.ROAST, CardChip.COACH, CardChip.JOURNEY, CardChip.WEIGHTS), CardChip.order(CoachStyle.ROAST))
         assertEquals(CardChip.COACH, CardChip.order(CoachStyle.SUPPORTIVE)[2])
     }
 

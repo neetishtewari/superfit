@@ -122,7 +122,7 @@ fun ImportedWorkoutRow(workout: WorkoutView, onHide: () -> Unit, showDay: Boolea
             WorkoutKindIcon(importedKind(workout), 30.dp)
             Column(modifier = Modifier.weight(1f).padding(start = 8.dp)) {
                 Text(
-                    text = "${workout.title} · ${if (showDay) dayAndTimeOf(workout.startTime) else timeOf(workout.startTime)}",
+                    text = "${givenName(workout) ?: workout.title} · ${if (showDay) dayAndTimeOf(workout.startTime) else timeOf(workout.startTime)}",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     color = SuperfitTheme.colors.textPrimary
@@ -216,7 +216,16 @@ private fun importedKind(workout: WorkoutView): WorkoutKind? {
 
 /** "Push day · 312 reps · 18 sets · 5 exercises", or the kind when the workout has no name. */
 private fun loggedLine(name: String, kind: String, saved: List<com.superfit.app.domain.LoggedExercise>): String =
-    listOfNotNull(name.ifBlank { null } ?: WorkoutKind.of(kind)?.label, WorkoutSets.summary(saved)).joinToString(" · ")
+    // The name is already the row's title, so only the kind leads when there's no name.
+    listOfNotNull(if (name.isBlank()) WorkoutKind.of(kind)?.label else null, WorkoutSets.summary(saved)).joinToString(" · ")
+
+/** The name the person gave this watch workout with Edit ("Push day"), or null. */
+@Composable
+private fun givenName(workout: WorkoutView): String? {
+    val service = LocalStrengthSets.current ?: return null
+    val logs by remember(service) { service.logs }.collectAsState(initial = emptyList())
+    return WorkoutSets.forWorkout(logs, workout.startTime) { it.workoutStart }?.name?.trim()?.takeIf { it.isNotEmpty() }
+}
 
 /**
  * Under a watch workout that isn't about distance: "What was this?", or what the person said

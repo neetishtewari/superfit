@@ -92,7 +92,7 @@ class CoachChatModel(
                     return@launch
                 }
                 val history = CoachChat.historyForAi(before, clock()).map { AiChatTurn(fromUser = it.fromUser, text = it.text) }
-                val raw = Ai.chat(systemInstructionText = CoachChatPrompt.instruction(facts), history = history, message = question)
+                val raw = Ai.chat(systemInstructionText = CoachChatPrompt.instruction(facts, CoachChat.styleFor(question, CoachStyle.current)), history = history, message = question)
                 val reply = CoachChat.parseReply(raw)
                 val coachEntry = ChatEntry(
                     id = newId(),

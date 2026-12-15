@@ -80,6 +80,9 @@ import com.superfit.app.domain.PhotoFill
 import com.superfit.app.domain.PhotoFrame
 import com.superfit.app.domain.RoastCard
 import com.superfit.app.domain.ShareCard
+import com.superfit.app.domain.StreakCard
+import com.superfit.app.domain.StreakChip
+import com.superfit.app.domain.StreakSummary
 import com.superfit.app.theme.SuperfitTheme
 import com.superfit.app.ui.report.ThisAppStore
 import kotlin.math.roundToInt
@@ -122,7 +125,8 @@ fun ShareCardSheet(card: ShareCard, onDismiss: () -> Unit, onShared: () -> Unit 
     // A workout card gets its heart-rate line and stand-out line once they've been read.
     var detailed by remember(card) { mutableStateOf<ShareCard.Activity?>(null) }
     LaunchedEffect(card) {
-        if (card is ShareCard.Activity && card.workout != null) {
+        // Watch workouts and workouts logged in the app (their sets, reps and week) are both filled in.
+        if (card is ShareCard.Activity && (card.workout != null || card.voice != null)) {
             detailed = host.workoutCards?.enrich(card) ?: card
         }
     }
@@ -173,6 +177,7 @@ fun ShareCardSheet(card: ShareCard, onDismiss: () -> Unit, onShared: () -> Unit 
                 CardChip.HEART -> a.heart != null
                 CardChip.STANDOUT -> a.moment != null
                 CardChip.JOURNEY -> a.journey != null
+                CardChip.WEIGHTS -> a.strength?.hasGear == true
                 else -> true
             }
         }
@@ -203,7 +208,47 @@ fun ShareCardSheet(card: ShareCard, onDismiss: () -> Unit, onShared: () -> Unit 
         if (roastCard == null || !onPhotoNow || shortRoast != null || text.length <= RoastCard.PHOTO_MAX_CHARS) return@LaunchedEffect
         shortRoast = RoastCardData.short(cardPrefs, text, roastCard.pool)
     }
+    // The streak card: its numbers are read now, its coach line or roast written when picked.
+    val streakBase = (card as? ShareCard.Daily)?.takeIf { it.isStreak }
+    var streakSummary by remember(card) { mutableStateOf<StreakSummary?>(null) }
+    var streakChips by remember(card) { mutableStateOf(StreakChip.DEFAULTS) }
+    var streakLines by remember(card) { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var streakWriting by remember(card) { mutableStateOf<StreakChip?>(null) }
+    var streakFailed by remember(card) { mutableStateOf<StreakChip?>(null) }
+    LaunchedEffect(card) {
+        val ask = streakBase?.streak ?: return@LaunchedEffect
+        streakSummary = host.workoutCards?.streak(streakBase.streakDays, ask.kcalTarget, ask.proteinTargetG)
+    }
+    val streakAsk = streakChips.firstOrNull { it == StreakChip.COACH || it == StreakChip.ROAST }
+    val streakKey = streakAsk?.let { a -> "${a.key}|" + streakChips.filter { it != a }.joinToString(",") { it.key } }
+    LaunchedEffect(streakKey, streakSummary) {
+        val a = streakAsk ?: return@LaunchedEffect
+        val summary = streakSummary ?: return@LaunchedEffect
+        val key = streakKey ?: return@LaunchedEffect
+        if (key in streakLines) return@LaunchedEffect
+        streakWriting = a
+        val line = try {
+            host.workoutCards?.streakLine(summary, streakChips, a)
+        } finally {
+            streakWriting = null
+        }
+        if (line == null) {
+            streakFailed = a
+        } else {
+            streakFailed = null
+            streakLines = streakLines + (key to line)
+        }
+    }
+    val streakShown = streakBase?.let { b ->
+        val line = streakKey?.let { streakLines[it] }
+        b.copy(
+            tiles = streakSummary?.let { StreakCard.tiles(it, streakChips) }.orEmpty(),
+            coachLine = line,
+            roast = line != null && streakAsk == StreakChip.ROAST
+        )
+    }
     val shown = activityBase?.copy(chips = chips, coachLine = coachLine, roastLine = roastLine)
+        ?: streakShown
         ?: roastCard?.copy(coachLine = roastText, chips = dayChips, journey = dayJourney, shortRoast = shortRoast, picked = picked)
         ?: base
 
@@ -368,13 +413,35 @@ fun ShareCardSheet(card: ShareCard, onDismiss: () -> Unit, onShared: () -> Unit 
                                 Text(
                                     if (writing == chip) "$label…" else label,
                                     color = if (on) Color.Black else SuperfitTheme.colors.textPrimary,
-                                    fontSize = 12.sp,
+                                    // Six chips (a strength card with weights) share the row, so the words get a little smaller.
+                                    fontSize = if (available.size > 5) 11.sp else 12.sp,
                                     fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
                                     maxLines = 1,
                                     softWrap = false
                                 )
                             }
                         }
+                    }
+                }
+                if (streakBase != null) {
+                    val offered = streakSummary?.let { StreakCard.available(it) } ?: listOf(StreakChip.COACH, StreakChip.ROAST)
+                    Text("On the card", color = SuperfitTheme.colors.textSecondary, fontSize = 13.sp, modifier = Modifier.fillMaxWidth())
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        offered.forEach { chip ->
+                            val label = if (streakWriting == chip) "${chip.label}…" else chip.label
+                            SheetChip(label, chip in streakChips, accent, Modifier.weight(1f)) {
+                                if (chip == streakFailed) streakFailed = null
+                                streakChips = StreakChip.toggle(streakChips, chip)
+                            }
+                        }
+                    }
+                    streakFailed?.takeIf { it in streakChips }?.let { f ->
+                        Text(
+                            "Couldn't write the ${f.label.lowercase()} line just now. The card shares without it.",
+                            color = SuperfitTheme.colors.textSecondary,
+                            fontSize = 12.sp,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                 }
                 if (roastCard != null) {
@@ -476,13 +543,20 @@ fun ShareCardSheet(card: ShareCard, onDismiss: () -> Unit, onShared: () -> Unit 
                             host.shared(
                                 CardShared(
                                     type = when (card) {
-                                        is ShareCard.Daily -> if (card.roast) "roast" else "day"
+                                        is ShareCard.Daily -> if (card.isStreak) {
+                                            "streak"
+                                        } else if (card.roast) {
+                                            "roast"
+                                        } else {
+                                            "day"
+                                        }
                                         is ShareCard.Activity -> "activity"
                                         is ShareCard.Best -> "best"
                                     },
                                     photo = photo != null,
                                     adjusted = photo != null && frame.adjusted,
                                     chips = activity?.let { a -> CardChip.encode(a.chips.filter { it in available }.toSet()).ifEmpty { "numbers" } }
+                                        ?: streakBase?.let { streakChips.joinToString(",") { it.key } }
                                         ?: roastCard?.let { dayChips.joinToString(",") { it.key } },
                                     statsPlace = if (frame.statsTop) "top" else "bottom",
                                     heartLine = activity?.shownHeart != null,

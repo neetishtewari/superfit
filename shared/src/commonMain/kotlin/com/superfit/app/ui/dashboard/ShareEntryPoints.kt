@@ -32,9 +32,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.superfit.app.data.Now
+import com.superfit.app.domain.LocalFormat
 import com.superfit.app.domain.PersonalBest
 import com.superfit.app.domain.ShareCard
 import com.superfit.app.domain.ShareCards
+import com.superfit.app.domain.StreakAsk
+import com.superfit.app.domain.StreakCard
 import com.superfit.app.domain.WorkoutView
 import com.superfit.app.theme.SuperfitTheme
 import kotlin.time.ExperimentalTime
@@ -56,6 +59,19 @@ fun dailyShareCard(state: DashboardUiState.Success, coaching: CoachingInsightSta
         coachLine = (coaching as? CoachingInsightState.Success)?.insight?.headline,
         sleepSeconds = state.sleep?.sleepDurationSeconds ?: 0L
     )
+
+/** The streak card: the streak's own numbers are read when the share screen opens. Never calls the AI. */
+fun streakShareCard(state: DashboardUiState.Success): ShareCard.Daily {
+    val today = Now.today()
+    val days = state.streakState.currentStreak
+    return ShareCard.Daily(
+        dateLine = if (days > 1) "Since ${LocalFormat.dayMonth(StreakCard.since(today, days))}" else LocalFormat.dayLine(today),
+        streakDays = days,
+        tiles = emptyList(),
+        coachLine = null,
+        streak = StreakAsk(kcalTarget = state.macroTargets.calories, proteinTargetG = state.macroTargets.proteinG)
+    )
+}
 
 /**
  * "New personal best: Longest run, 12.40 km" with Share and a close button. Shows once per best.

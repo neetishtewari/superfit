@@ -67,6 +67,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import com.superfit.app.domain.CardChip
 import com.superfit.app.domain.CardStat
 import com.superfit.app.domain.Effort
 import com.superfit.app.domain.HeartLine
@@ -258,7 +259,11 @@ fun ShareCardView(
 
 /** The day, workout or best's own words for the bib's band. */
 private fun bandLabel(card: ShareCard): String = when (card) {
-    is ShareCard.Daily -> if (card.shownRoast != null) "ROAST MY DAY" else "MY DAY"
+    is ShareCard.Daily -> when {
+        card.isStreak -> if (card.roast) "ROAST MY STREAK" else "MY STREAK"
+        card.shownRoast != null -> "ROAST MY DAY"
+        else -> "MY DAY"
+    }
     is ShareCard.Activity -> card.heading
     is ShareCard.Best -> if (card.podium) "TOP 3" else "PERSONAL BEST"
 }
@@ -269,7 +274,8 @@ private fun ColumnScope.CardBody(card: ShareCard, accent: Color) {
     when (card) {
         is ShareCard.Daily -> card.asDay.let { day ->
             // The roast shrinks its own text to fit; the day's numbers scale down like the others.
-            if (day.roast) RoastBody(day, accent) else FitBody { DailyBody(day, accent) }
+            // A streak card keeps its numbers next to its roast, so it uses the day layout.
+            if (day.roast && !day.isStreak) RoastBody(day, accent) else FitBody { DailyBody(day, accent) }
         }
         is ShareCard.Activity -> FitBody { ActivityBody(card, accent) }
         is ShareCard.Best -> FitBody { BestBody(card, accent) }
@@ -492,7 +498,7 @@ private fun BrandBadge(background: Color, border: Color, textColor: Color = Text
 @Composable
 private fun ColumnScope.DailyBody(card: ShareCard.Daily, accent: Color) {
     Spacer(Modifier.height(10.dp))
-    Text("MY DAY", color = TextSoft, fontSize = 12.sp, letterSpacing = 2.sp)
+    Text(if (card.isStreak) "MY STREAK" else "MY DAY", color = TextSoft, fontSize = 12.sp, letterSpacing = 2.sp)
     Spacer(Modifier.height(6.dp))
     if (card.streakDays > 0) {
         Row(verticalAlignment = Alignment.Bottom) {
@@ -530,7 +536,7 @@ private fun ColumnScope.DailyBody(card: ShareCard.Daily, accent: Color) {
         )
         Spacer(Modifier.height(12.dp))
         if (card.roast) {
-            RoastLabelRow("ROAST MY DAY", SolarAmber, 11.sp)
+            RoastLabelRow(if (card.isStreak) "ROAST MY STREAK" else "ROAST MY DAY", SolarAmber, 11.sp)
             Spacer(Modifier.height(6.dp))
             Text(line, color = TextMain, fontSize = 17.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold, maxLines = 6, overflow = TextOverflow.Ellipsis)
         } else {
@@ -706,7 +712,7 @@ private fun ColumnScope.ActivityBody(card: ShareCard.Activity, accent: Color) {
     }
     card.strength?.let {
         Spacer(Modifier.height(18.dp))
-        StrengthBlock(it, accent, TextMain, TextSoft, TileBackground, compact = false)
+        StrengthBlock(it, accent, TextMain, TextSoft, TileBackground, compact = false, showGear = CardChip.WEIGHTS in card.chips)
     }
     CardExtras(card, TextMain, TextSoft, TileBackground, compact = false)
     Spacer(Modifier.weight(1f))
@@ -1129,7 +1135,7 @@ private fun PhotoStats(card: ShareCard, accent: Color) {
             }
             card.strength?.let {
                 Spacer(Modifier.height(10.dp))
-                StrengthBlock(it, accent, Color.White, PhotoSoft, Color.White.copy(alpha = 0.14f), compact = true)
+                StrengthBlock(it, accent, Color.White, PhotoSoft, Color.White.copy(alpha = 0.14f), compact = true, showGear = CardChip.WEIGHTS in card.chips)
             }
             CardExtras(card, Color.White, PhotoSoft, Color.White.copy(alpha = 0.14f), compact = true)
         }
@@ -1178,9 +1184,9 @@ private fun PhotoStats(card: ShareCard, accent: Color) {
 private fun PhotoDay(card: ShareCard.Daily, accent: Color) {
     val tileBg = Color.White.copy(alpha = 0.14f)
     val roast = card.shownRoast
-    val tiles = if (roast != null) card.roastTiles else card.tiles.take(4)
+    val tiles = if (roast != null && !card.isStreak) card.roastTiles else card.tiles.take(4)
     if (roast != null) {
-        RoastLabelRow("ROAST MY DAY", accent, 12.sp)
+        RoastLabelRow(if (card.isStreak) "ROAST MY STREAK" else "ROAST MY DAY", accent, 12.sp)
         Spacer(Modifier.height(8.dp))
         BasicText(
             text = card.shortRoast ?: ShareCards.photoRoast(roast),
@@ -1191,7 +1197,7 @@ private fun PhotoDay(card: ShareCard.Daily, accent: Color) {
                 .heightIn(max = 190.dp)
         )
     } else {
-        Text("MY DAY", color = PhotoSoft, fontSize = 12.sp, letterSpacing = 2.sp)
+        Text(if (card.isStreak) "MY STREAK" else "MY DAY", color = PhotoSoft, fontSize = 12.sp, letterSpacing = 2.sp)
         if (card.streakDays > 0) BigNumber("${card.streakDays}", "day streak", accent) else BigNumber("Day 1", "", accent)
         card.coachLine?.let {
             Text(it, color = Color.White, fontSize = 14.sp, lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -1268,9 +1274,45 @@ private fun CardExtras(card: ShareCard.Activity, main: Color, soft: Color, tile:
 
 /** A voice-logged strength workout: exercises, body areas this week, and the week's training days. */
 @Composable
-private fun StrengthBlock(detail: StrengthCardDetail, accent: Color, main: Color, soft: Color, tile: Color, compact: Boolean) {
+private fun StrengthBlock(detail: StrengthCardDetail, accent: Color, main: Color, soft: Color, tile: Color, compact: Boolean, showGear: Boolean = false) {
     Column(verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp)) {
-        if (detail.exercises.isNotEmpty()) {
+        if (detail.lines.isNotEmpty()) {
+            // One exercise a line: "Bench press  3 × 10 · 2 × 7 kg" (the weight only when Weights is on).
+            val max = if (compact) 3 else 4
+            val shown = detail.lines.take(max)
+            Column(verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 4.dp)) {
+                shown.forEach { line ->
+                    val amount = listOfNotNull(line.amount.ifBlank { null }, line.gear?.takeIf { showGear }).joinToString(" · ")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            line.name,
+                            color = main,
+                            fontSize = if (compact) 13.sp else 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (amount.isNotEmpty()) {
+                            Text("  $amount", color = soft, fontSize = if (compact) 13.sp else 15.sp, maxLines = 1)
+                        }
+                    }
+                }
+                if (detail.lines.size > max) {
+                    Text("+${detail.lines.size - max} more", color = soft, fontSize = if (compact) 12.sp else 13.sp, maxLines = 1)
+                }
+                // With Weights on: the total lifted, like Hevy's volume ("Total lifted 2,520 kg").
+                detail.volumeKg?.takeIf { showGear }?.let { kg ->
+                    Text(
+                        "Total lifted ${ShareCards.kgTotal(kg)} kg",
+                        color = accent,
+                        fontSize = if (compact) 13.sp else 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                }
+            }
+        } else if (detail.exercises.isNotEmpty()) {
             val list = detail.exercises.joinToString(" · ") { (name, reps) -> "$reps $name" } +
                 if (detail.moreExercises > 0) " · +${detail.moreExercises} more" else ""
             Text(list, color = if (compact) main else soft, fontSize = if (compact) 13.sp else 15.sp, maxLines = if (compact) 1 else 2, overflow = TextOverflow.Ellipsis)

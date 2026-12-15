@@ -57,8 +57,15 @@ object CoachChat {
 
     const val TELL_ME_MORE = "Tell me more"
 
-    /** The Roast me style's own chip in the chat. */
+    /** The roast chip in the chat. Everyone has it; only tapping it gets a roast, whatever the chosen style. */
     const val ROAST_MY_DAY = "Roast"
+
+    /** The voice for one reply: the roast chip always roasts, everything else uses the chosen style. */
+    fun styleFor(message: String, chosen: CoachStyle): CoachStyle = if (message.trim() == ROAST_MY_DAY) CoachStyle.ROAST else chosen
+
+    /** Chips for the chat: the roast chip first for Roast me users, last for everyone else. */
+    fun withRoast(questions: List<String>, chosen: CoachStyle): List<String> =
+        if (chosen == CoachStyle.ROAST) listOf(ROAST_MY_DAY) + questions else questions + ROAST_MY_DAY
 
     fun encode(entries: List<ChatEntry>): String {
         // Newest first, so when the size limit is reached it's the oldest messages that go.

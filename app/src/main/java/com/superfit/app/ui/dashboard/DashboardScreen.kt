@@ -123,7 +123,6 @@ fun DashboardScreen(
     // Hidden for the rest of the visit once Add or Not now is tapped, even across tab switches.
     var widgetTipHidden by rememberSaveable { mutableStateOf(false) }
 
-    val coachStyle by viewModel.coachStyle.collectAsState()
     var foodInputText by remember { mutableStateOf("") }
 
     var showFavoritesDialog by remember { mutableStateOf(false) }
@@ -602,7 +601,7 @@ fun DashboardScreen(
                             // 2. Daily Streak Header Card (Narrow Band)
                             StreakHeaderCard(
                                 streakState = state.streakState,
-                                onShare = { shareCard = dailyShareCard(state, coachingState) }
+                                onShare = { shareCard = streakShareCard(state) }
                             )
 
                             // 3. Daily Nutrient Ledger
@@ -620,7 +619,7 @@ fun DashboardScreen(
                                 coachingState = coachingState,
                                 onRefresh = { viewModel.refreshCoachingInsight() },
                                 onOpenChat = { onOpenCoach(false) },
-                                onRoast = { onOpenCoach(true) }.takeIf { coachStyle == com.superfit.app.domain.CoachStyle.ROAST }
+                                onRoast = { onOpenCoach(true) }
                             )
 
                             // Diet Quality (a 7-day score) lives in Insights; Home stays about today.
