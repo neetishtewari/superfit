@@ -53,6 +53,14 @@ class AndroidShareCardHost(private val context: Context) : ShareCardHost {
 
     override suspend fun share(picture: ImageBitmap) = shareImage(context, picture.asAndroidBitmap())
 
+    override fun shareText(text: String) {
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, text)
+        }
+        context.startActivity(Intent.createChooser(send, "Invite").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
     override fun notice(message: String) {
         Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
     }
@@ -84,7 +92,7 @@ suspend fun shareImage(context: Context, bitmap: Bitmap) {
     val send = Intent(Intent.ACTION_SEND).apply {
         type = "image/png"
         putExtra(Intent.EXTRA_STREAM, uri)
-        putExtra(Intent.EXTRA_TEXT, SHARE_TEXT)
+        putExtra(Intent.EXTRA_TEXT, ShareCardPrefs.of(context).shareText)
         clipData = ClipData.newRawUri(null, uri)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }

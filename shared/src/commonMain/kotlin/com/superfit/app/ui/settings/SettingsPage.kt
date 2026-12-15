@@ -40,6 +40,7 @@ import com.superfit.app.ui.dashboard.DashboardUiState
 import com.superfit.app.ui.dashboard.HealthSettingsSection
 import com.superfit.app.ui.dashboard.NutritionistAdviceSettings
 import com.superfit.app.ui.dashboard.TodayModel
+import com.superfit.app.ui.share.InviteCard
 import com.superfit.app.ui.share.SharingSettingsCard
 
 /**
@@ -152,6 +153,7 @@ fun SettingsPage(
         SettingsGroupLabel("Sharing")
         // Today checks for a run or walk to offer again when it shows.
         SharingSettingsCard()
+        InviteCard()
 
         usageReports?.let { on ->
             SettingsGroupLabel("Privacy")

@@ -1,4 +1,5 @@
 [versions]
+installReferrer = "2.2"
 androidGradlePlugin = "9.0.1"
 androidxCore = "1.18.0"
 androidxLifecycle = "2.10.0"
@@ -32,6 +33,7 @@ glance = "1.1.1"
 
 
 [libraries]
+install-referrer = { module = "com.android.installreferrer:installreferrer", version.ref = "installReferrer" }
 google-material = { module = "com.google.android.material:material", version.ref = "material" }
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "androidxCore" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "androidxActivity" }

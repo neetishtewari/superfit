@@ -13,7 +13,6 @@ import com.superfit.app.data.WorkoutCardData
 import com.superfit.app.domain.AppLog
 import com.superfit.app.ui.share.CardShared
 import com.superfit.app.ui.share.MAX_PHOTO_EDGE
-import com.superfit.app.ui.share.SHARE_TEXT
 import com.superfit.app.ui.share.ShareCardHost
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -44,6 +43,9 @@ interface IosShareCards {
 
     /** A short message that fades by itself, like Android's toast. */
     fun notice(message: String)
+
+    /** Opens the share sheet with just [text], such as an invite. */
+    fun shareText(text: String)
 }
 
 /** The shared share screen's iPhone side. */
@@ -74,10 +76,12 @@ class IosShareCardHost(
             notice("Couldn't make the picture. Please try again.")
             return
         }
-        ios.sharePicture(png.toNSData(), SHARE_TEXT)
+        ios.sharePicture(png.toNSData(), prefs.shareText)
     }
 
     override fun notice(message: String) = ios.notice(message)
+
+    override fun shareText(text: String) = ios.shareText(text)
 
     override fun shared(event: CardShared) = UsageEvents.cardShared(
         type = event.type,

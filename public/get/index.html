@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Get Superfit</title>
+<meta name="description" content="Superfit: your AI coach for food and fitness. Log meals by voice or photo.">
+<meta property="og:title" content="Join me on Superfit">
+<meta property="og:description" content="Your AI coach for food and fitness. Just say or snap what you ate.">
+<style>
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background: #0E1513; color: #EEF5F1; display: grid; place-items: center; min-height: 100vh; text-align: center; }
+  main { padding: 32px 20px; max-width: 420px; }
+  .logo { width: 72px; height: 72px; border-radius: 20px; background: #0E9F75; color: #fff; font-weight: 800; font-size: 40px; display: grid; place-items: center; margin: 0 auto 16px; }
+  h1 { margin: 0 0 8px; font-size: 28px; }
+  p { color: #A9B9B2; margin: 0 0 24px; line-height: 1.5; }
+  a.store { display: block; margin: 0 auto 12px; padding: 14px 18px; border-radius: 14px; background: #fff; color: #111; font-weight: 700; text-decoration: none; max-width: 280px; }
+  a.store.apple { background: #000; color: #fff; border: 1px solid #333; }
+</style>
+</head>
+<body>
+<main>
+  <div class="logo">S</div>
+  <h1>Superfit</h1>
+  <p>Your AI coach for food and fitness. Just say or snap what you ate.</p>
+  <a class="store" id="play" href="https://play.google.com/store/apps/details?id=com.superfit.aifitness">Get it on Google Play</a>
+  <a class="store apple" id="apple" href="https://apps.apple.com/app/id6834018727">Download on the App Store</a>
+</main>
+<script>
+  // One link for both phones: Android goes to Google Play with the invite code as Play's install
+  // referrer (so the app knows it came from an invite), iPhone and iPad go to the App Store.
+  // The code is random and says nothing about the person who sent it.
+  (function () {
+    var code = new URLSearchParams(location.search).get("i") || "";
+    if (!/^[A-HJKMNP-Z2-9]{8}$/.test(code)) code = "";
+    var play = "https://play.google.com/store/apps/details?id=com.superfit.aifitness";
+    if (code) {
+      var referrer = "utm_source=superfit_invite&utm_medium=share&utm_campaign=friend_invite&utm_content=" + code;
+      play += "&referrer=" + encodeURIComponent(referrer);
+    }
+    var apple = "https://apps.apple.com/app/id6834018727";
+    document.getElementById("play").href = play;
+    var ua = navigator.userAgent || "";
+    var iPadOS = navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
+    if (/android/i.test(ua)) location.replace(play);
+    else if (/iphone|ipad|ipod/i.test(ua) || iPadOS) location.replace(apple);
+  })();
+</script>
+</body>
+</html>

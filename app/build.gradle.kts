@@ -176,6 +176,8 @@ dependencies {
   // Firebase
   implementation(platform(libs.firebase.bom))
   implementation(libs.firebase.auth)
+  // Play install referrer: tells an install it came from a friend's invite link
+  implementation(libs.install.referrer)
   implementation(libs.play.services.auth)
   implementation(libs.firebase.firestore)
   // Gemini through Firebase AI Logic (billed to Superfit's Firebase project), protected by App Check

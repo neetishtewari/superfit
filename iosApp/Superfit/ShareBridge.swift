@@ -39,6 +39,12 @@ final class ShareBridge: NSObject, IosShareCards {
         sheet.completionWithItemsHandler = { _, _, _, _ in close() }
     }
 
+    func shareText(text: String) {
+        let sheet = UIActivityViewController(activityItems: [text], applicationActivities: nil)
+        let close = OverlayPresenter.present(sheet)
+        sheet.completionWithItemsHandler = { _, _, _, _ in close() }
+    }
+
     func notice(message: String) {
         let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
         let close = OverlayPresenter.present(alert)
