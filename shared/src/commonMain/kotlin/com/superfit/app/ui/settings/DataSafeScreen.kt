@@ -83,7 +83,7 @@ fun DataSafeScreen(onBack: () -> Unit) {
             Promise(
                 Icons.Filled.AutoAwesome,
                 "How the AI uses it",
-                "When you log a meal or ask your coach, what you typed, said or snapped goes securely to an AI service to work it out. It's used only to answer you."
+                "When you log a meal or ask your coach, what you typed, said or snapped goes securely to an AI service to work it out. It's used only to answer you, never to train the AI."
             )
             Promise(Icons.Filled.VisibilityOff, "We don't read your logs", "The Superfit team only sees what you choose to send us in feedback.")
             Promise(
