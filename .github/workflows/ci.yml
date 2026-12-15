@@ -26,6 +26,15 @@ jobs:
       - name: Check formatting (ktlint)
         run: scripts/ktlint.sh
 
+      # Robolectric downloads its Android jar from Maven Central at test time, and that download
+      # fails now and then (IOException in MavenArtifactFetcher). Keep it between runs.
+      - name: Robolectric jar cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: robolectric-
+
       - name: Unit tests
         run: ./gradlew --stacktrace testDebugUnitTest
 
