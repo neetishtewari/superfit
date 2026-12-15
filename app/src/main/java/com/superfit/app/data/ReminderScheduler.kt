@@ -27,7 +27,7 @@ object ReminderScheduler {
         val workManager = WorkManager.getInstance(context)
 
         val workRequest = OneTimeWorkRequestBuilder<DailyReminderWorker>()
-            .setInitialDelay(delayUntil(hour, minute, Calendar.getInstance()), TimeUnit.MILLISECONDS)
+            .setInitialDelay(delayUntil(hour, minute, Calendar.getInstance()) + spread(), TimeUnit.MILLISECONDS)
             .addTag("DailyReminderWorkTag")
             .build()
 
@@ -47,6 +47,14 @@ object ReminderScheduler {
         }
         return target.timeInMillis - now.timeInMillis
     }
+
+    /**
+     * Up to 2 minutes, picked fresh each day, so everyone's 9 PM reminder (and its coach tip AI call)
+     * doesn't land in the same second.
+     */
+    private fun spread(): Long = kotlin.random.Random.nextLong(SPREAD_MAX_MS)
+
+    private val SPREAD_MAX_MS = TimeUnit.MINUTES.toMillis(2)
 
     fun cancelReminder(context: Context) {
         WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME)

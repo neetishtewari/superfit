@@ -66,6 +66,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.superfit.app.data.Now
+import com.superfit.app.domain.AppLog
 import com.superfit.app.domain.BodyArea
 import com.superfit.app.domain.Felt
 import com.superfit.app.domain.LoggedExercise
@@ -600,7 +601,7 @@ fun AddSetsSheet(
                                     withContext(NonCancellable) {
                                         if (standalone) service.logWorkout(workoutStart, kept, how, kind, name) else service.save(workoutStart, workoutEnd, kept, how, kind, name)
                                     }
-                                }.onFailure { println("SuperfitWorkouts: saving failed: $it") }.isSuccess
+                                }.onFailure { AppLog.d("SuperfitWorkouts", "saving failed: $it") }.isSuccess
                                 saving = false
                                 when {
                                     !ok -> note = "Couldn't save that. Please try again."
@@ -858,11 +859,11 @@ private fun QuickStart(
         problem = null
         scope.launch {
             val ok = runCatching { withContext(NonCancellable) { block() } }
-                .onFailure { println("SuperfitWorkouts: logging $label failed: $it") }.isSuccess
+                .onFailure { AppLog.d("SuperfitWorkouts", "logging $label failed: $it") }.isSuccess
             if (ok && service.hasWorkoutAt(workoutStart)) {
                 onDone(label)
             } else {
-                println("SuperfitWorkouts: $label not found after logging at $workoutStart (ok=$ok)")
+                AppLog.d("SuperfitWorkouts", "$label not found after logging at $workoutStart (ok=$ok)")
                 saving = false
                 problem = "That didn't save. Please try again."
             }

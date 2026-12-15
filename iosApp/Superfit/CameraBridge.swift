@@ -130,6 +130,14 @@ final class CameraBridge: NSObject, IosCamera {
                 self?.answer(nil, nil, nil)
             }
         )
+        // Thin or shiny barcodes (shop stickers, curved bags) sometimes never read: type it instead.
+        scanner.navigationItem.rightBarButtonItem = UIBarButtonItem(
+            title: "Type the number",
+            primaryAction: UIAction { [weak self, weak scanner] _ in
+                guard let scanner else { return }
+                MainActor.assumeIsolated { self?.askForNumber(on: scanner) }
+            }
+        )
         let navigation = UINavigationController(rootViewController: scanner)
         navigation.modalPresentationStyle = .fullScreen
         scannedOnce = false
@@ -146,6 +154,43 @@ final class CameraBridge: NSObject, IosCamera {
         scanner.stopScanning()
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         scanner.dismiss(animated: true) { [weak self] in self?.answer(nil, code, nil) }
+    }
+
+    /// The digits under the barcode, typed by hand, then looked up exactly like a scanned code.
+    @MainActor
+    private func askForNumber(on scanner: DataScannerViewController) {
+        scanner.stopScanning()
+        let alert = UIAlertController(
+            title: "Type the barcode number",
+            message: "The 8 to 14 digits printed under the bars.",
+            preferredStyle: .alert
+        )
+        alert.addTextField { field in
+            field.keyboardType = .numberPad
+            field.placeholder = "e.g. 8901764061103"
+        }
+        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in
+            try? scanner.startScanning()
+        })
+        alert.addAction(UIAlertAction(title: "Look it up", style: .default) { [weak self, weak scanner, weak alert] _ in
+            let typed = (alert?.textFields?.first?.text ?? "").filter { $0.isNumber }
+            guard let scanner else { return }
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                if Self.isProductCode(typed) {
+                    self.scanned(typed, from: scanner)
+                } else {
+                    let again = UIAlertController(
+                        title: "That doesn't look like a barcode",
+                        message: "Barcodes have 8 to 14 digits. Try again, or snap the nutrition label instead.",
+                        preferredStyle: .alert
+                    )
+                    again.addAction(UIAlertAction(title: "OK", style: .default) { _ in try? scanner.startScanning() })
+                    scanner.present(again, animated: true)
+                }
+            }
+        })
+        scanner.present(alert, animated: true)
     }
 
     // MARK: - Helpers

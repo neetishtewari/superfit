@@ -42,6 +42,9 @@ interface ShareCardHost {
     /** A short message, such as "Couldn't open that photo." */
     fun notice(message: String)
 
+    /** Opens the share sheet with just [text], such as an invite. */
+    fun shareText(text: String) {}
+
     fun shared(event: CardShared) {}
 }
 

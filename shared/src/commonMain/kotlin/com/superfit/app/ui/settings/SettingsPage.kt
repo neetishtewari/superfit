@@ -40,6 +40,7 @@ import com.superfit.app.ui.dashboard.DashboardUiState
 import com.superfit.app.ui.dashboard.HealthSettingsSection
 import com.superfit.app.ui.dashboard.NutritionistAdviceSettings
 import com.superfit.app.ui.dashboard.TodayModel
+import com.superfit.app.ui.share.InviteCard
 import com.superfit.app.ui.share.SharingSettingsCard
 
 /**
@@ -73,6 +74,11 @@ fun SettingsPage(
 ) {
     val state by model.state.collectAsState()
     val stepGoal by model.stepGoal.collectAsState()
+    var showDataSafe by remember { mutableStateOf(false) }
+    if (showDataSafe) {
+        DataSafeScreen(onBack = { showDataSafe = false })
+        return
+    }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -152,11 +158,11 @@ fun SettingsPage(
         SettingsGroupLabel("Sharing")
         // Today checks for a run or walk to offer again when it shows.
         SharingSettingsCard()
+        InviteCard()
 
-        usageReports?.let { on ->
-            SettingsGroupLabel("Privacy")
-            UsageReportsCard(enabled = on, onChange = onUsageReports)
-        }
+        SettingsGroupLabel("Privacy")
+        DataSafeRow(onClick = { showDataSafe = true })
+        usageReports?.let { on -> UsageReportsCard(enabled = on, onChange = onUsageReports) }
 
         HelpFeedbackSettings()
         SettingsGroupLabel("Health info")

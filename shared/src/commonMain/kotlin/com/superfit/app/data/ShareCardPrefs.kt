@@ -1,6 +1,7 @@
 package com.superfit.app.data
 
 import com.superfit.app.domain.CardChip
+import com.superfit.app.domain.InviteLink
 import com.superfit.app.json.JSONObject
 
 /**
@@ -29,6 +30,23 @@ class ShareCardPrefs(private val prefs: Prefs) {
     var style: String?
         get() = prefs.getString(KEY_STYLE, null)
         set(value) = prefs.edit { putString(KEY_STYLE, value) }
+
+    /** This phone's own invite code, made the first time it's needed. Random: nothing about the person. */
+    val inviteCode: String
+        get() {
+            prefs.getString(KEY_INVITE_CODE, null)?.takeIf { InviteLink.isValidCode(it) }?.let { return it }
+            val code = InviteLink.newCode()
+            prefs.edit { putString(KEY_INVITE_CODE, code) }
+            return code
+        }
+
+    /** The code of whoever invited this install (Android, from Play), kept for groups later. */
+    var invitedBy: String?
+        get() = prefs.getString(KEY_INVITED_BY, null)
+        set(value) = prefs.edit { putString(KEY_INVITED_BY, value) }
+
+    /** The words sent with a shared card or report: "Tracked with Superfit" and this phone's invite link. */
+    val shareText: String get() = InviteLink.shareText(inviteCode)
 
     var showWeight: Boolean
         get() = prefs.getBoolean(KEY_SHOW_WEIGHT, false)
@@ -90,6 +108,8 @@ class ShareCardPrefs(private val prefs: Prefs) {
         private const val KEY_CHIPS_PLAIN = "chips_plain"
         private const val KEY_SHOW_WEIGHT = "show_weight"
         private const val KEY_STYLE = "card_style"
+        private const val KEY_INVITE_CODE = "invite_code"
+        private const val KEY_INVITED_BY = "invited_by"
         private const val KEY_LINES = "ai_lines"
         private const val KEY_AGAIN_DAY = "roast_again_day"
         private const val KEY_AGAIN_COUNT = "roast_again_count"

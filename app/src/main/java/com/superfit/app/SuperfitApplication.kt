@@ -21,6 +21,7 @@ class SuperfitApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        com.superfit.app.domain.DebugLogs.on = (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
         installAppCheck()
         // Shared code (meal and workout reading, routing, tagging) reaches the AI through here.
         com.superfit.app.domain.Ai.text = com.superfit.app.domain.AiText { prompt, system, isJson ->
@@ -35,6 +36,7 @@ class SuperfitApplication : Application() {
         com.superfit.app.domain.Ai.friendlyError = { com.superfit.app.domain.GeminiClient.sanitizeError(it) }
         loadAiModels()
         com.superfit.app.data.AppAnalytics.init(this)
+        com.superfit.app.data.InviteReferrer.check(this)
         com.superfit.app.data.GeminiKeyStore.forgetOldKeys(this)
         com.superfit.app.data.BodyImporter.load(this)
         com.superfit.app.data.NutritionAdviceStore.load(userPrefs(this))
