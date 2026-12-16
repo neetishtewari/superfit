@@ -18,7 +18,7 @@ import kotlinx.coroutines.launch
  * Plays quietly, fades in and out, and starts muted when the phone is on silent or vibrate, or when
  * another app is already playing music.
  */
-class RecapMusic(private val context: Context, private val month: YearMonth) {
+class RecapMusic(private val context: Context, private val month: YearMonth, private val wholeYear: Boolean = false) {
     private var player: MediaPlayer? = null
     private var fade: Job? = null
     private val scope = CoroutineScope(Dispatchers.Main)
@@ -40,7 +40,7 @@ class RecapMusic(private val context: Context, private val month: YearMonth) {
         val p = player ?: runCatching {
             MediaPlayer.create(
                 context,
-                trackFor(month),
+                trackFor(month, wholeYear),
                 AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build(),
                 (context.getSystemService(Context.AUDIO_SERVICE) as AudioManager).generateAudioSessionId()
             )?.apply { isLooping = true }
@@ -84,8 +84,8 @@ class RecapMusic(private val context: Context, private val month: YearMonth) {
             R.raw.recap_music_09, R.raw.recap_music_10, R.raw.recap_music_11, R.raw.recap_music_12
         )
 
-        /** The month's own track: January's recap plays January's music. */
-        fun trackFor(month: YearMonth): Int = TRACKS[month.monthValue - 1]
+        /** The month's own track: January's recap plays January's music. The year recap has its own, more celebratory one. */
+        fun trackFor(month: YearMonth, wholeYear: Boolean = false): Int = if (wholeYear) R.raw.recap_music_13 else TRACKS[month.monthValue - 1]
 
         private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 

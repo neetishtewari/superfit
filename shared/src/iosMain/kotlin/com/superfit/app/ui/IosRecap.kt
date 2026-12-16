@@ -37,7 +37,7 @@ import platform.Foundation.create
  * encoder, nothing uploaded, and only leaves where the person shares it.
  */
 interface IosRecapMedia {
-    /** Plays [month]'s track (1-12) quietly, fading in; the phone's silent switch keeps it quiet. */
+    /** Plays [month]'s track (1-12, or 13 for the year recap) quietly, fading in; the phone's silent switch keeps it quiet. */
     fun playMusic(month: Int)
     fun pauseMusic()
     fun stopMusic()
@@ -70,6 +70,8 @@ class IosRecapHost(
     private val media: IosRecapMedia,
     private val prefs: Prefs,
     private val month: YearMonth,
+    /** The year recap: its own celebratory track (13) and file name. */
+    private val wholeYear: Boolean = false,
     private val onOpenSettings: () -> Unit,
     private val notice: (String) -> Unit
 ) : RecapHost {
@@ -78,7 +80,7 @@ class IosRecapHost(
     override var musicMuted: Boolean = prefs.getBoolean(KEY_MUTED, false)
         private set
 
-    private val track get() = month.month.ordinal + 1
+    private val track get() = if (wholeYear) YEAR_TRACK else month.month.ordinal + 1
 
     override fun toggleMusic(): Boolean {
         musicMuted = !musicMuted
@@ -111,7 +113,7 @@ class IosRecapHost(
                 check(ok) { "Frame $i not added" }
                 onProgress(0.01f + 0.94f * (i + 1) / totalFrames)
             }
-            val name = "superfit-${month.month.name.lowercase()}-${month.year}.mp4"
+            val name = if (wholeYear) "superfit-${month.year}.mp4" else "superfit-${month.month.name.lowercase()}-${month.year}.mp4"
             val shared = suspendCancellableCoroutine { cont -> media.videoFinish(track, totalMs, name) { cont.resume(it) } }
             check(shared) { "Video not finished" }
             onProgress(1f)
@@ -191,6 +193,7 @@ class IosRecapHost(
         const val HEIGHT = 1280
         const val FPS = 24
         const val KEY_MUTED = "recap_music_muted"
+        const val YEAR_TRACK = 13
     }
 }
 

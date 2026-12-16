@@ -94,7 +94,7 @@ fun MainNavigation(
     // Tapping the "Your October is ready" notification opens the recap over Home.
     LaunchedEffect(openRecapMonth) {
         val month = openRecapMonth ?: return@LaunchedEffect
-        if (backStack.lastOrNull() !in listOf(Login, Onboarding) && runCatching { YearMonth.parse(month) }.isSuccess) backStack.add(Recap(month))
+        if (backStack.lastOrNull() !in listOf(Login, Onboarding) && (runCatching { YearMonth.parse(month) }.isSuccess || month.matches(Regex("\\d{4}")))) backStack.add(Recap(month))
         onOpenRecapHandled()
     }
 
@@ -171,6 +171,7 @@ fun MainNavigation(
                                 backStack.add(Settings)
                             },
                             onOpenRecap = { month -> backStack.add(Recap(month.toString())) },
+                            onOpenYearRecap = { year -> backStack.add(Recap("$year")) },
                             onOpenCoach = { roast ->
                                 if (roast) dashboardViewModel.sendChatMessage(DashboardViewModel.ROAST_MY_DAY, how = "chip")
                                 openCoach("card")
@@ -185,6 +186,7 @@ fun MainNavigation(
                             dashboardViewModel = dashboardViewModel,
                             onBack = {},
                             onOpenRecap = { month -> backStack.add(Recap(month.toString())) },
+                            onOpenYearRecap = { year -> backStack.add(Recap("$year")) },
                             asTab = true,
                             reselectCount = reselectCount,
                             openStats = openStats,
@@ -195,9 +197,11 @@ fun MainNavigation(
                 )
             }
             entry<Recap> { key ->
-                val month = YearMonth.parse(key.month)
+                // "2026-11" is a month's recap, "2026" the year's.
+                val wholeYear = key.month.length == 4
+                val month = if (wholeYear) YearMonth.of(key.month.toInt(), 12) else YearMonth.parse(key.month)
                 val recapViewModel: RecapViewModel = viewModel(key = "recap_${key.month}") {
-                    RecapViewModel(repository, context.applicationContext, month)
+                    RecapViewModel(repository, context.applicationContext, month, wholeYear)
                 }
                 RecapScreen(
                     viewModel = recapViewModel,
@@ -273,7 +277,8 @@ fun MainNavigation(
                     onBack = {
                         backStack.removeLastOrNull()
                     },
-                    onOpenRecap = { month -> backStack.add(Recap(month.toString())) }
+                    onOpenRecap = { month -> backStack.add(Recap(month.toString())) },
+                    onOpenYearRecap = { year -> backStack.add(Recap("$year")) }
                 )
             }
         }

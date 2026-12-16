@@ -60,6 +60,8 @@ data class ProgressPage(
     val period: BodyPeriod,
     /** Past months with enough logged for a recap, newest first. */
     val recapMonths: List<kotlinx.datetime.YearMonth> = emptyList(),
+    /** Years with enough for a year recap, newest first. */
+    val recapYears: List<Int> = emptyList(),
     /** Whether this month already has enough logged for a recap on the 1st. */
     val recapThisMonth: Boolean = false
 )
@@ -170,7 +172,8 @@ class HistoryModel(
             ),
             period = bodyPeriod,
             recapMonths = com.superfit.app.data.RecapData.months(totals, day),
-            recapThisMonth = com.superfit.app.data.RecapData.hasEnough(totals, day.yearMonth)
+            recapThisMonth = com.superfit.app.data.RecapData.hasEnough(totals, day.yearMonth),
+            recapYears = com.superfit.app.data.RecapData.recapYears(totals, day)
         )
     }.stateIn(scope, SharingStarted.Eagerly, null)
 

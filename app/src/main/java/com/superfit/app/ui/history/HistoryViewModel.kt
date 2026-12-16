@@ -88,6 +88,7 @@ class HistoryViewModel(
 
     /** Earlier months with enough logged for a recap, newest first (up to 12). */
     var recapMonths by mutableStateOf<List<YearMonth>>(emptyList())
+    var recapYears by mutableStateOf<List<Int>>(emptyList())
         private set
 
     var weekReport by mutableStateOf<com.superfit.app.domain.WeekReport?>(null)
@@ -224,6 +225,7 @@ class HistoryViewModel(
                 val inMonth = dayTotals.values.filter { YearMonth.from(it.date.toJavaLocalDate()) == m }
                 inMonth.count { it.logged } >= 3 || inMonth.count { it.active } >= 3
             }
+            recapYears = com.superfit.app.data.RecapData.recapYears(dayTotals, todayK)
             allMeals = allNutrition
             val scaleReadings = com.superfit.app.data.BodyImporter.mine(appContext)
             val weights = repository.getAllWeightEntries()

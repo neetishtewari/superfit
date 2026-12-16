@@ -31,7 +31,7 @@ object RecapWriter {
     fun prompt(recap: MonthRecap): String = buildString {
         append("Month: ${englishName(recap.month.month.name)} ${recap.month.year}. ")
         append("Fully logged days: ${recap.loggedDays}.\n\nCards:\n")
-        recap.cards.filter { it !is RecapCard.Setup }.forEach { append("- ${it.id}: ${facts(it)}\n") }
+        recap.cards.filter { it !is RecapCard.Setup && it !is YearCard.Cover }.forEach { append("- ${it.id}: ${facts(it)}\n") }
     }
 
     /** The facts behind a card, in words the AI can't misread. */
@@ -85,6 +85,7 @@ object RecapWriter {
             ).joinToString(" ")
         }
         is RecapCard.Setup -> ""
+        is YearCard -> YearRecapWriter.facts(card)
     }
 
     /** Start and end of the month from the smart scale; only what it measured. */
@@ -118,13 +119,13 @@ object RecapWriter {
     private fun signed(v: Double) = (if (v > 0) "+" else "−") + fmt(abs(v))
 
     /** The top 5 by calories and the treat rule, said so the AI can't turn it around. */
-    fun calorieFacts(c: CalorieSources): String = buildString {
-        append("Top foods by calories added this month (not by how often): ")
+    fun calorieFacts(c: CalorieSources, period: String = "this month"): String = buildString {
+        append("Top foods by calories added $period (not by how often): ")
         append(c.top.mapIndexed { i, f -> "${i + 1}. ${f.name} ${num(f.kcal)} kcal (${f.times} times, ${f.pct}% of calories${if (f.isTreat) ", a treat" else ""})" }.joinToString("; "))
         append(". ")
         val b = c.biggestTreat
         when {
-            b == null && c.surelyNoTreats -> append("No treat foods this month: good news.")
+            b == null && c.surelyNoTreats -> append("No treat foods $period: good news.")
             b == null -> Unit
             c.treatRank != null -> {
                 append("Biggest treat food: ${b.name}, ${num(b.treatKcal)} kcal in ${b.times} sittings, and it IS in the top 5 at number ${c.treatRank}")
@@ -213,6 +214,7 @@ object RecapWriter {
         is RecapCard.Reps -> RecapWords("Reps this month", if (card.totals.prev > 0 && card.totals.total > card.totals.prev) "Up from ${num(card.totals.prev)} last month." else "Every rep you said out loud, added up.")
         is RecapCard.Rhythm -> RecapWords("Your moving rhythm", card.rhythm.bestDay?.let { "${dayName(it)} are your big step days." } ?: "You've got a routine going.")
         is RecapCard.Setup -> RecapWords("Make next month's recap smarter", "Only what's missing is listed.")
+        is YearCard -> YearRecapWriter.plain(card)
     }
 
     fun fmt(v: Double): String = if (abs(v - v.roundToInt()) < 0.05) "${v.roundToInt()}" else Decimals.one(v)

@@ -49,7 +49,7 @@ object MonthlyRecapData {
      * who skips the app on the 1st still sees it, and never after the 10th.
      */
     fun showOnHome(context: Context, today: LocalDate): Boolean {
-        if (today.dayOfMonth > LAST_HOME_DAY) return false
+        if (today.dayOfMonth > LAST_HOME_DAY || RecapData.closedOnHome(userPrefs(context), offeredMonth(today).toString())) return false
         val opened = openedOn(context, offeredMonth(today)) ?: return true
         return !today.isAfter(opened.plusDays(DAYS_AFTER_OPENING.toLong()))
     }
@@ -119,15 +119,27 @@ object MonthlyRecapData {
         } + views.filter { it.title == "Strength workout" }.map { v ->
             StrengthSession(Instant.ofEpochMilli(v.startTime).atZone(zone).toLocalDate().toKotlinLocalDate(), v.minutes.toInt().takeIf { it > 0 })
         }
+        val setup = setup(context, repository)
+        val body = BodyTrend.month(BodyImporter.mine(context), month.year, month.monthValue, zone.toKotlinTimeZone())
+        return MonthlyRecap.build(month.toKotlinYearMonth(), days, nutrition, strength, kWeighIns, journey, goalSet, setup, zone.toKotlinTimeZone(), body)
+    }
+
+    /** What the phone's setup is missing, for the "Get more from Superfit" card. */
+    suspend fun setup(context: Context, repository: DataRepository): RecapSetup {
         val hc = repository.healthConnectManager
-        val setup = RecapSetup(
+        return RecapSetup(
             healthConnect = !hc.isAvailable() || runCatching { hc.hasAllPermissions() }.getOrDefault(true),
             mic = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED,
             widget = !WidgetPin.canPin(context) || WidgetPin.isPlaced(context)
         )
-        val body = BodyTrend.month(BodyImporter.mine(context), month.year, month.monthValue, zone.toKotlinTimeZone())
-        return MonthlyRecap.build(month.toKotlinYearMonth(), days, nutrition, strength, kWeighIns, journey, goalSet, setup, zone.toKotlinTimeZone(), body)
     }
+
+    /** The year recap ("Your 2026"), built by the shared code from the same logs. */
+    suspend fun loadYear(context: Context, repository: DataRepository, year: Int, today: LocalDate = LocalDate.now()): MonthRecap? =
+        RecapData.loadYear(repository.log, userPrefs(context), year, today.toKotlinLocalDate(), setup(context, repository), ZoneId.systemDefault().toKotlinTimeZone())
+
+    suspend fun yearWords(context: Context, recap: MonthRecap, today: LocalDate = LocalDate.now()): Map<String, RecapWords> =
+        RecapData.yearWords(userPrefs(context), recap, today.toKotlinLocalDate())
 
     fun tagKey(w: WorkoutEntryEntity) = StrengthTags.key(w)
 

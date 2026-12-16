@@ -77,6 +77,7 @@ fun ProgressTabs(
     bests: List<PersonalBest>? = null,
     /** Opens a month's recap; null hides the recap cards. */
     onOpenRecap: ((kotlinx.datetime.YearMonth) -> Unit)? = null,
+    onOpenYearRecap: (Int) -> Unit = {},
     /** A stats page to open straight away (asked for from Today), then [onStatsOpened]. */
     openStats: String? = null,
     onStatsOpened: () -> Unit = {},
@@ -157,6 +158,11 @@ fun ProgressTabs(
                             val newRecap = com.superfit.app.data.RecapData.offeredMonth(todayDate).takeIf {
                                 onOpenRecap != null && com.superfit.app.data.RecapData.showAtTopOfProgress(todayDate) && it in p.recapMonths
                             }
+                            // The year recap sits at the top while it's out (20 December to 15 January).
+                            val newYear = com.superfit.app.data.RecapData.showYearAtTopOfProgress(todayDate)?.takeIf { onOpenRecap != null && it in p.recapYears }
+                            if (newYear != null) {
+                                com.superfit.app.ui.recap.YearRecapReadyCard(newYear, onOpen = { onOpenYearRecap(newYear) })
+                            }
                             if (newRecap != null && onOpenRecap != null) {
                                 com.superfit.app.ui.recap.RecapReadyCard(newRecap, onOpen = { onOpenRecap(newRecap) })
                             }
@@ -191,7 +197,7 @@ fun ProgressTabs(
                                 trends = { Trends(p, today) }
                             )
                             if (onOpenRecap != null) {
-                                com.superfit.app.ui.recap.PastMonthsList(p.recapMonths - setOfNotNull(newRecap), onOpenRecap)
+                                com.superfit.app.ui.recap.PastMonthsList(p.recapMonths - setOfNotNull(newRecap), onOpenRecap, years = p.recapYears - setOfNotNull(newYear), onOpenYear = onOpenYearRecap)
                             }
                         }
                         page == 1 -> StatsTab(

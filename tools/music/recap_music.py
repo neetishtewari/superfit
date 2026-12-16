@@ -28,6 +28,8 @@ MONTHS = {
     10: dict(bpm=96, key=0, prog=[MAJ7(5), MIN7(4), MIN7(2), ADD9(0)], arp=[0, 1, 2, 3, 2, 1, 3, 2], bright=0.7, drums="steady"),  # cosy (the first track)
     11: dict(bpm=90, key=8, prog=[MAJ7(0), MAJ7(5), MIN7(2), SUS2(7)], arp=[0, 3, 2, 3, 1, 3, 2, 3], bright=0.6, drums="soft"),    # festive glow
     12: dict(bpm=112, key=6, prog=[MAJ(0), MIN(9), MAJ(5), MAJ(7)], arp=[0, 1, 2, 3, 2, 1, 2, 3], bright=1.1, drums="bouncy"),     # celebration
+    # 13 is the year recap ("Your 2026"): bigger and more celebratory (Neetish, 2026-12-16), a four-on-the-floor party groove.
+    13: dict(bpm=122, key=2, prog=[MAJ(0), MAJ(7), MIN(9), MAJ(5)], arp=[0, 2, 3, 2, 1, 3, 2, 3], bright=1.25, drums="party"),
 }
 
 
@@ -84,15 +86,15 @@ def render(month, m):
     for barI in range(bars):
         t0 = barI * barlen
         for q in range(4):
-            if q in (0, 2) or (m["drums"] == "bouncy" and q == 3 and barI % 2):
+            if q in (0, 2) or m["drums"] == "party" or (m["drums"] == "bouncy" and q == 3 and barI % 2):
                 tb = np.arange(int(0.4 * SR)) / SR
                 ph = 2 * np.pi * np.cumsum(45 + 75 * np.exp(-tb * 30)) / SR
                 add((0.22 if m["drums"] == "soft" else 0.32) * np.sin(ph) * np.exp(-tb * 9), t0 + (q + (0.5 if q == 3 else 0)) * beat)
             if q in (1, 3) and m["drums"] != "soft":
                 tb = np.arange(int(0.25 * SR)) / SR
                 nz = np.diff(rng.standard_normal(len(tb) + 1))
-                add(0.05 * nz * np.exp(-tb * 22), t0 + q * beat)
-            for h in ((0, 0.5) if m["drums"] != "soft" else (0.5,)):
+                add((0.09 if m["drums"] == "party" else 0.05) * nz * np.exp(-tb * 22), t0 + q * beat)
+            for h in ((0, 0.25, 0.5, 0.75) if m["drums"] == "party" else (0, 0.5) if m["drums"] != "soft" else (0.5,)):
                 tb = np.arange(int(0.06 * SR)) / SR
                 nz = np.diff(np.diff(rng.standard_normal(len(tb) + 2)))
                 add((0.012 if h == 0 else 0.02) * nz * np.exp(-tb * 70), t0 + (q + h) * beat, (0.6, 0.9))
@@ -110,8 +112,13 @@ def render(month, m):
 
 
 if __name__ == "__main__":
+    # python3 recap_music.py [dest] [track numbers...], e.g. "../../app/src/main/res/raw 13" for the year track only.
+    # The iPhone gets the same tracks as m4a: ffmpeg -i recap_music_13.ogg -c:a aac -b:a 80k ../../iosApp/Superfit/Music/recap_music_13.m4a
     dest = sys.argv[1] if len(sys.argv) > 1 else "../../app/src/main/res/raw"
+    only = {int(a) for a in sys.argv[2:]}
     for month, m in MONTHS.items():
+        if only and month not in only:
+            continue
         pcm = render(month, m)
         wav = f"/tmp/recap_{month:02d}.wav"
         with wave.open(wav, "wb") as w:

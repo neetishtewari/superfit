@@ -70,6 +70,7 @@ import com.superfit.app.domain.RecapAutoplay
 import com.superfit.app.domain.RecapCard
 import com.superfit.app.domain.RecapWords
 import com.superfit.app.domain.SetupItem
+import com.superfit.app.domain.YearCard
 import com.superfit.app.theme.SuperfitTheme
 import com.superfit.app.ui.share.CapturableStory
 import com.superfit.app.ui.share.LocalShareCardHost
@@ -114,7 +115,8 @@ interface RecapHost {
 
 /** The month in story cards, swiped one at a time, each with its own Share button. */
 @Composable
-fun RecapStoryScreen(month: YearMonth, state: RecapState, host: RecapHost, inBackground: Boolean, onBack: () -> Unit, onReload: () -> Unit) {
+fun RecapStoryScreen(month: YearMonth, state: RecapState, host: RecapHost, inBackground: Boolean, onBack: () -> Unit, onReload: () -> Unit, wholeYear: Boolean = false) {
+    val name = recapName(month, wholeYear)
     var muted by remember { mutableStateOf(host.musicMuted) }
     Column(
         Modifier
@@ -128,7 +130,7 @@ fun RecapStoryScreen(month: YearMonth, state: RecapState, host: RecapHost, inBac
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = SuperfitTheme.colors.textPrimary)
             }
             Text(
-                "Your ${monthName(month)}",
+                "Your $name",
                 color = SuperfitTheme.colors.textPrimary,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
@@ -148,17 +150,17 @@ fun RecapStoryScreen(month: YearMonth, state: RecapState, host: RecapHost, inBac
             RecapState.Loading -> Centered {
                 CircularProgressIndicator(color = SuperfitTheme.colors.primaryAccent)
                 Spacer(Modifier.height(12.dp))
-                Text("Putting your ${monthName(month)} together…", color = SuperfitTheme.colors.textSecondary)
+                Text("Putting your $name together…", color = SuperfitTheme.colors.textSecondary)
             }
             RecapState.TooLittle -> Centered {
                 Text(
-                    "Not enough logged in ${monthName(month)} for a recap yet. Log meals on a few days and it'll be here next month.",
+                    if (wholeYear) "Not enough logged in $name for a year recap. Log meals or connect your health data and next year's will be bigger." else "Not enough logged in $name for a recap yet. Log meals on a few days and it'll be here next month.",
                     color = SuperfitTheme.colors.textSecondary,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.padding(32.dp)
                 )
             }
-            is RecapState.Ready -> RecapPager(state, month, host, inBackground, onReload)
+            is RecapState.Ready -> RecapPager(state, month, host, inBackground, onReload, wholeYear)
         }
     }
 }
@@ -170,7 +172,7 @@ fun RecapStoryScreen(month: YearMonth, state: RecapState, host: RecapHost, inBac
  * card is never played automatically.
  */
 @Composable
-private fun RecapPager(state: RecapState.Ready, month: YearMonth, host: RecapHost, inBackground: Boolean, onChanged: () -> Unit) {
+private fun RecapPager(state: RecapState.Ready, month: YearMonth, host: RecapHost, inBackground: Boolean, onChanged: () -> Unit, wholeYear: Boolean) {
     val cards = state.recap.cards
     val stories = cards.count { it !is RecapCard.Setup }
     val pager = rememberPagerState { cards.size }
@@ -203,7 +205,8 @@ private fun RecapPager(state: RecapState.Ready, month: YearMonth, host: RecapHos
         if (!onStory || paused) return@LaunchedEffect
         val card = cards[page]
         val words = state.words[card.id]
-        val total = RecapAutoplay.durationMs(words?.line.orEmpty(), words?.title.orEmpty())
+        // The year's cover only needs a moment for its confetti.
+        val total = if (card is YearCard.Cover) 3_500L else RecapAutoplay.durationMs(words?.line.orEmpty(), words?.title.orEmpty())
         val left = ((1f - progress.value) * total).toInt()
         val began = TimeSource.Monotonic.markNow()
         // Real time even when the phone shrinks animations (Reduce Motion), which would finish it at once.
@@ -249,7 +252,7 @@ private fun RecapPager(state: RecapState.Ready, month: YearMonth, host: RecapHos
                         Modifier
                             .fillMaxHeight()
                             .fillMaxWidth(fill)
-                            .background(SuperfitTheme.colors.primaryAccent)
+                            .background(if (wholeYear) Gold else SuperfitTheme.colors.primaryAccent)
                     )
                 }
             }
@@ -270,6 +273,7 @@ private fun RecapPager(state: RecapState.Ready, month: YearMonth, host: RecapHos
                         card,
                         words,
                         month,
+                        wholeYear,
                         onSharing = { sharing = it },
                         onLayer = { if (it != null) layers[index] = it else layers.remove(index) },
                         tapModifier = Modifier.pointerInput(index) {
@@ -356,7 +360,7 @@ private fun RecapPager(state: RecapState.Ready, month: YearMonth, host: RecapHos
 }
 
 @Composable
-private fun SharePage(card: RecapCard, words: RecapWords, month: YearMonth, onSharing: (Boolean) -> Unit, onLayer: (GraphicsLayer?) -> Unit, tapModifier: Modifier) {
+private fun SharePage(card: RecapCard, words: RecapWords, month: YearMonth, wholeYear: Boolean, onSharing: (Boolean) -> Unit, onLayer: (GraphicsLayer?) -> Unit, tapModifier: Modifier) {
     val shareHost = LocalShareCardHost.current
     val scope = rememberCoroutineScope()
     val layer = rememberGraphicsLayer()
@@ -369,7 +373,7 @@ private fun SharePage(card: RecapCard, words: RecapWords, month: YearMonth, onSh
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         val cardWidth = if (constraints.hasBoundedHeight) minOf(maxWidth, ((maxHeight - 66.dp) * 9f / 16f).coerceAtLeast(120.dp)) else maxWidth
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            CapturableStory(layer, Modifier.width(cardWidth).then(tapModifier)) { RecapStory(card, words, month) }
+            CapturableStory(layer, Modifier.width(cardWidth).then(tapModifier)) { RecapStory(card, words, month, wholeYear = wholeYear) }
             Button(
                 onClick = {
                     busy = true
