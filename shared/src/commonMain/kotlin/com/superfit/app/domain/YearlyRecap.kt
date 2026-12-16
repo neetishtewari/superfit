@@ -61,6 +61,11 @@ enum class NextFocus(val headline: String) {
  * and the AI only writes the words. A card with nothing to say is never made.
  */
 sealed interface YearCard : RecapCard {
+    /** The cover before Hello: "Your 2026" with gold confetti. It has no words of its own. */
+    data class Cover(val year: Int) : YearCard {
+        override val id = "cover"
+    }
+
     /** [days] with a meal or workout logged, or an active day; [since] when the first log came after January. */
     data class Hello(val days: Int, val since: LocalDate?) : YearCard {
         override val id = "hello"
@@ -133,7 +138,7 @@ object YearlyRecap {
     private const val MARATHON_KM = 42.195
 
     /** Story order: hello and totals, goal, food, moving, the fun part, next year; setup always last. */
-    val ORDER = listOf("hello", "totals", "ygoal", "ydays", "yplate", "better", "distance", "bests", "ystrength", "type", "next", "setup")
+    val ORDER = listOf("cover", "hello", "totals", "ygoal", "ydays", "yplate", "better", "distance", "bests", "ystrength", "type", "next", "setup")
 
     /** The recap for [year] opens on this day (Neetish, 2026-12-16: live by the 20th, not after Christmas). */
     fun opensOn(year: Int): LocalDate = LocalDate(year, 12, 20)
@@ -171,6 +176,7 @@ object YearlyRecap {
         val strengthCard = strength(yearStrength, start, last)
 
         val cards = buildList<RecapCard> {
+            add(YearCard.Cover(year))
             add(YearCard.Hello(marked.size, since))
             totals(yearDays, yearMeals.size)?.let { add(it) }
             if (goalSet && journey != null) add(goal(journey, weighIns, year, last))

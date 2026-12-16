@@ -70,6 +70,7 @@ import com.superfit.app.domain.RecapAutoplay
 import com.superfit.app.domain.RecapCard
 import com.superfit.app.domain.RecapWords
 import com.superfit.app.domain.SetupItem
+import com.superfit.app.domain.YearCard
 import com.superfit.app.theme.SuperfitTheme
 import com.superfit.app.ui.share.CapturableStory
 import com.superfit.app.ui.share.LocalShareCardHost
@@ -204,7 +205,8 @@ private fun RecapPager(state: RecapState.Ready, month: YearMonth, host: RecapHos
         if (!onStory || paused) return@LaunchedEffect
         val card = cards[page]
         val words = state.words[card.id]
-        val total = RecapAutoplay.durationMs(words?.line.orEmpty(), words?.title.orEmpty())
+        // The year's cover only needs a moment for its confetti.
+        val total = if (card is YearCard.Cover) 3_500L else RecapAutoplay.durationMs(words?.line.orEmpty(), words?.title.orEmpty())
         val left = ((1f - progress.value) * total).toInt()
         val began = TimeSource.Monotonic.markNow()
         // Real time even when the phone shrinks animations (Reduce Motion), which would finish it at once.
@@ -250,7 +252,7 @@ private fun RecapPager(state: RecapState.Ready, month: YearMonth, host: RecapHos
                         Modifier
                             .fillMaxHeight()
                             .fillMaxWidth(fill)
-                            .background(SuperfitTheme.colors.primaryAccent)
+                            .background(if (wholeYear) Gold else SuperfitTheme.colors.primaryAccent)
                     )
                 }
             }

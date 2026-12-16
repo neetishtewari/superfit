@@ -1,6 +1,7 @@
 package com.superfit.app.ui.recap
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -63,9 +64,9 @@ fun RecapReadyCard(month: YearMonth, onOpen: () -> Unit, modifier: Modifier = Mo
     }
 }
 
-// The year card is the night-green of the recap's own story cards, with mint, so it stands apart from the monthly amber.
+// The year card is the night green and gold of the year's own story cards, so it stands apart from the monthly amber.
 private val YearBg = Color(0xFF14201B)
-private val YearMint = Color(0xFF34D399)
+private val YearGoldTone = Color(0xFFF2C14E)
 
 /** "Your 2026 is ready": on Home from 20 December until closed, and at the top of Progress. */
 @Composable
@@ -75,11 +76,12 @@ fun YearRecapReadyCard(year: Int, onOpen: () -> Unit, modifier: Modifier = Modif
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
             .background(YearBg)
+            .border(1.5.dp, YearGoldTone.copy(alpha = 0.7f), RoundedCornerShape(20.dp))
             .clickable(onClick = onOpen)
             .padding(start = 18.dp, top = 18.dp, bottom = 18.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(Icons.Filled.Celebration, contentDescription = null, tint = YearMint, modifier = Modifier.size(30.dp))
+        Icon(Icons.Filled.Celebration, contentDescription = null, tint = YearGoldTone, modifier = Modifier.size(30.dp))
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text("Your $year is ready", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
@@ -88,7 +90,7 @@ fun YearRecapReadyCard(year: Int, onOpen: () -> Unit, modifier: Modifier = Modif
         Button(
             onClick = onOpen,
             shape = RoundedCornerShape(50),
-            colors = ButtonDefaults.buttonColors(containerColor = YearMint, contentColor = YearBg)
+            colors = ButtonDefaults.buttonColors(containerColor = YearGoldTone, contentColor = YearBg)
         ) { Text("Open", fontWeight = FontWeight.Bold) }
         onClose?.let { CloseButton(it, Color.White) }
     }
@@ -117,6 +119,8 @@ fun PastMonthsList(months: List<YearMonth>, onOpen: (YearMonth) -> Unit, years: 
                     .padding(vertical = 12.dp, horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = Color(0xFFC8962A), modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
                 Text("Your $y, the whole year", color = SuperfitTheme.colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = SuperfitTheme.colors.textSecondary)
             }

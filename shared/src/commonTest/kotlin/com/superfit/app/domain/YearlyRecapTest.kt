@@ -65,7 +65,7 @@ class YearlyRecapTest {
         val meals = range(start, today) { day(it) }.keys.map { meal(it, "dal") }
         val r = build(days, meals)!!
         assertTrue(r.wholeYear)
-        val hello = r.cards.first() as YearCard.Hello
+        val hello = r.cards.filterIsInstance<YearCard.Hello>().single()
         assertEquals(start, hello.since)
         assertEquals(days.size, hello.days)
     }
@@ -78,7 +78,7 @@ class YearlyRecapTest {
         val r = build(days, meals)!!
         val ids = r.cards.map { it.id }
         assertEquals(ids.sortedBy { YearlyRecap.ORDER.indexOf(it) }, ids)
-        assertEquals("hello", ids.first())
+        assertEquals(listOf("cover", "hello"), ids.take(2))
         assertEquals("next", ids.last())
         assertTrue("yplate" in ids)
         val better = r.cards.filterIsInstance<YearCard.Better>().single()
@@ -90,8 +90,8 @@ class YearlyRecapTest {
     @Test
     fun theYearKeepsCountingUntilToday() {
         val days = range(LocalDate(2026, 11, 1), LocalDate(2026, 12, 31)) { day(it) }
-        val before = build(days, on = LocalDate(2026, 12, 20))!!.cards.first() as YearCard.Hello
-        val after = build(days, on = LocalDate(2026, 12, 31))!!.cards.first() as YearCard.Hello
+        val before = build(days, on = LocalDate(2026, 12, 20))!!.cards.filterIsInstance<YearCard.Hello>().single()
+        val after = build(days, on = LocalDate(2026, 12, 31))!!.cards.filterIsInstance<YearCard.Hello>().single()
         assertEquals(after.days - 11, before.days)
     }
 

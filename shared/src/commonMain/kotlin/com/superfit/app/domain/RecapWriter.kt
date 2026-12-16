@@ -31,7 +31,7 @@ object RecapWriter {
     fun prompt(recap: MonthRecap): String = buildString {
         append("Month: ${englishName(recap.month.month.name)} ${recap.month.year}. ")
         append("Fully logged days: ${recap.loggedDays}.\n\nCards:\n")
-        recap.cards.filter { it !is RecapCard.Setup }.forEach { append("- ${it.id}: ${facts(it)}\n") }
+        recap.cards.filter { it !is RecapCard.Setup && it !is YearCard.Cover }.forEach { append("- ${it.id}: ${facts(it)}\n") }
     }
 
     /** The facts behind a card, in words the AI can't misread. */

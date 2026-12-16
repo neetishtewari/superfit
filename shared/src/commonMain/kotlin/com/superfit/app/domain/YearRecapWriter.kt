@@ -29,10 +29,11 @@ object YearRecapWriter {
         append("Year: $year. ")
         if (today.year == year && today < kotlinx.datetime.LocalDate(year, 12, 31)) append("The year isn't over yet: these numbers run from 1 January to ${today.day} ${englishMonth(today.month)}. ")
         append("Fully logged days: ${recap.loggedDays}.\n\nCards:\n")
-        recap.cards.filter { it !is RecapCard.Setup }.forEach { append("- ${it.id}: ${RecapWriter.facts(it)}\n") }
+        recap.cards.filter { it !is RecapCard.Setup && it !is YearCard.Cover }.forEach { append("- ${it.id}: ${RecapWriter.facts(it)}\n") }
     }
 
     fun facts(card: YearCard): String = when (card) {
+        is YearCard.Cover -> "Cover of the ${card.year} recap."
         is YearCard.Hello ->
             "${card.days} days with something logged or an active day this year" +
                 (card.since?.let { " since they started with Superfit on ${it.day} ${englishMonth(it.month)}" } ?: "") + ". This card opens the year recap."
@@ -78,6 +79,7 @@ object YearRecapWriter {
     }
 
     fun plain(card: YearCard): RecapWords = when (card) {
+        is YearCard.Cover -> RecapWords("Your ${card.year}", "Your year with Superfit")
         is YearCard.Hello -> RecapWords("Here's your year", if (card.since != null) "${card.days} days with Superfit. Here's what they added up to." else "${card.days} days of showing up. Here's what they added up to.")
         is YearCard.Totals -> RecapWords("It all added up", "Every log was a small decision you made on purpose.")
         is YearCard.Goal -> when {
