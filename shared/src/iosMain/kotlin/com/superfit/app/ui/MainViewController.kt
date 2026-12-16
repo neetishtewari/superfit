@@ -85,6 +85,7 @@ import com.superfit.app.ui.onboarding.OnboardingScreen
 import com.superfit.app.ui.recap.RecapModel
 import com.superfit.app.ui.recap.RecapReadyCard
 import com.superfit.app.ui.recap.RecapStoryScreen
+import com.superfit.app.ui.recap.YearRecapReadyCard
 import com.superfit.app.ui.recap.monthName
 import com.superfit.app.ui.settings.CoachMemoryCard
 import com.superfit.app.ui.settings.LocalFeedbackHost
@@ -374,23 +375,31 @@ private fun IosRoot(
         // The monthly recap: offered on Today from the 1st, and kept under Progress › Insights.
         var recapMonth by remember(uid) { mutableStateOf<YearMonth?>(null) }
         var recapOffer by remember(uid) { mutableStateOf<YearMonth?>(null) }
+        // The year recap ("Your 2026"): recapMonth is then December of that year.
+        var recapWhole by remember(uid) { mutableStateOf(false) }
+        var yearOffer by remember(uid) { mutableStateOf<Int?>(null) }
         val recapSetup: suspend () -> RecapSetup = remember(uid) { { iosRecapSetup(recap, health, IosPrefs.forUser(uid)) } }
         LaunchedEffect(uid, recapMonth) {
-            if (recapMonth == null) recapOffer = runCatching { RecapModel.homeOffer(log, IosPrefs.forUser(uid), recapSetup(), scale.mine()) }.getOrNull()
+            if (recapMonth == null) {
+                recapOffer = runCatching { RecapModel.homeOffer(log, IosPrefs.forUser(uid), recapSetup(), scale.mine()) }.getOrNull()
+                yearOffer = runCatching { RecapModel.homeYearOffer(log, IosPrefs.forUser(uid), recapSetup()) }.getOrNull()
+            }
         }
         // "Your October review is ready" at 10 am on the 1st, set ahead (the iPhone can't run code then).
         LaunchedEffect(history, recapMonth) {
             history.progress.collect { page ->
                 if (page != null) {
                     val now = Now.local()
+                    // One reminder slot: "Your 2026 is ready" first, while it's still to come.
                     reminders.scheduleRecap(
-                        RecapData.reminder(
-                            prefs = IosPrefs.forUser(uid),
-                            now = now,
-                            thisMonthReady = page.recapThisMonth,
-                            lastMonthReady = RecapData.offeredMonth(now.date) in page.recapMonths,
-                            monthName = ::monthName
-                        )
+                        RecapData.yearReminder(IosPrefs.forUser(uid), now, yearReady = now.date.year in page.recapYears)
+                            ?: RecapData.reminder(
+                                prefs = IosPrefs.forUser(uid),
+                                now = now,
+                                thisMonthReady = page.recapThisMonth,
+                                lastMonthReady = RecapData.offeredMonth(now.date) in page.recapMonths,
+                                monthName = ::monthName
+                            )
                     )
                 }
             }
@@ -399,8 +408,10 @@ private fun IosRoot(
         val recapLaunch by IosLaunch.recap.collectAsState()
         LaunchedEffect(recapLaunch) {
             recapLaunch?.let { m ->
-                runCatching { YearMonth.parse(m) }.getOrNull()?.let {
+                val year = m.takeIf { it.length == 4 }?.toIntOrNull()
+                (year?.let { YearMonth(it, 12) } ?: runCatching { YearMonth.parse(m) }.getOrNull())?.let {
                     showSettings = false
+                    recapWhole = year != null
                     recapMonth = it
                 }
                 IosLaunch.recapHandled()
@@ -439,12 +450,14 @@ private fun IosRoot(
             }
         }
         recapMonth?.let { month ->
-            val recapModel = remember(month) { RecapModel(log, IosPrefs.forUser(uid), accountScope, month, recapSetup, scale::mine) }
-            val host = remember(month) {
+            val whole = recapWhole
+            val recapModel = remember(month, whole) { RecapModel(log, IosPrefs.forUser(uid), accountScope, month, recapSetup, scale::mine, whole) }
+            val host = remember(month, whole) {
                 IosRecapHost(
                     media = recap,
                     prefs = IosPrefs.forUser(uid),
                     month = month,
+                    wholeYear = whole,
                     onOpenSettings = {
                         recapMonth = null
                         showSettings = true
@@ -468,7 +481,7 @@ private fun IosRoot(
             // Swipe from the left edge to go back, like other iPhone apps.
             androidx.compose.ui.backhandler.BackHandler { recapMonth = null }
             CompositionLocalProvider(LocalShareCardHost provides shareHost, LocalFeedbackHost provides feedbackHost) {
-                RecapStoryScreen(month, state, host, inBackground, onBack = { recapMonth = null }, onReload = recapModel::reload)
+                RecapStoryScreen(month, state, host, inBackground, onBack = { recapMonth = null }, onReload = recapModel::reload, wholeYear = whole)
             }
             return
         }
@@ -567,7 +580,14 @@ private fun IosRoot(
                                 }
                             },
                             bests = today.personalBests.collectAsState().value.all,
-                            onOpenRecap = { recapMonth = it },
+                            onOpenRecap = {
+                                recapWhole = false
+                                recapMonth = it
+                            },
+                            onOpenYearRecap = {
+                                recapWhole = true
+                                recapMonth = YearMonth(it, 12)
+                            },
                             openStats = pendingStats,
                             onStatsOpened = { pendingStats = null },
                             // Swipe from the left edge closes a stats page, like other iPhone apps.
@@ -586,7 +606,43 @@ private fun IosRoot(
                                 tabHow = "card"
                                 tab = MainTab.COACH
                             },
-                            recapCard = recapOffer?.let { month -> { RecapReadyCard(month, onOpen = { recapMonth = month }) } },
+                            // The year and the month can both be on Today (1 January); each closes on its own.
+                            recapCard = if (recapOffer == null && yearOffer == null) {
+                                null
+                            } else {
+                                {
+                                    androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(androidx.compose.ui.unit.Dp(12f))) {
+                                        yearOffer?.let { year ->
+                                            YearRecapReadyCard(
+                                                year,
+                                                onOpen = {
+                                                    recapWhole = true
+                                                    recapMonth = YearMonth(year, 12)
+                                                },
+                                                onClose = {
+                                                    RecapData.closeOnHome(IosPrefs.forUser(uid), "$year")
+                                                    UsageEvents.recapClosed("year")
+                                                    yearOffer = null
+                                                }
+                                            )
+                                        }
+                                        recapOffer?.let { month ->
+                                            RecapReadyCard(
+                                                month,
+                                                onOpen = {
+                                                    recapWhole = false
+                                                    recapMonth = month
+                                                },
+                                                onClose = {
+                                                    RecapData.closeOnHome(IosPrefs.forUser(uid), month.toString())
+                                                    UsageEvents.recapClosed("month")
+                                                    recapOffer = null
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+                            },
                             onOpenStats = { page ->
                                 pendingStats = page
                                 tabHow = "card"

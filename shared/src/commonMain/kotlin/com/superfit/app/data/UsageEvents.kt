@@ -67,6 +67,9 @@ object UsageEvents {
     /** The monthly recap played through to its last story card. */
     fun recapWatched(cards: Int) = log("recap_watched", "cards" to "$cards")
 
+    /** A recap card closed on Home: [kind] is "month" or "year". */
+    fun recapClosed(kind: String) = log("recap_closed", "kind" to kind)
+
     /** [how] for the bottom menu tabs: menu, card (the coach card on Today), back or start. */
     fun screenOpened(screen: String, how: String? = null) =
         log("screen_opened", *listOfNotNull("screen" to screen, how?.let { "how" to it }).toTypedArray())

@@ -94,6 +94,7 @@ fun DashboardScreen(
     /** Goes up by one each time the Today tab is tapped while already on it: scroll back to the top. */
     reselectCount: Int = 0,
     onOpenRecap: (java.time.YearMonth) -> Unit = {},
+    onOpenYearRecap: (Int) -> Unit = {},
     triggerVoiceLog: Boolean = false,
     triggerFavoritesLog: Boolean = false,
     onVoiceLogTriggeredHandled: () -> Unit = {},
@@ -109,6 +110,7 @@ fun DashboardScreen(
     val lastSyncTime by viewModel.lastSyncTime.collectAsState()
     val coachingState by viewModel.coachingState.collectAsState()
     val recapOffer by viewModel.recapOffer.collectAsState()
+    val yearOffer by viewModel.yearOffer.collectAsState()
     // Back from the recap, or the app left open overnight into the 1st: check the offer again.
     androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
         viewModel.refreshRecapOffer()
@@ -530,12 +532,16 @@ fun DashboardScreen(
                             }
                         )
 
+                        // The year and the month can both be on Home (1 January); each closes on its own.
+                        yearOffer?.let { year ->
+                            com.superfit.app.ui.recap.YearRecapReadyCard(year, onOpen = { onOpenYearRecap(year) }, onClose = { viewModel.closeRecapOnHome("$year") })
+                        }
                         recapOffer?.let { month ->
-                            com.superfit.app.ui.recap.RecapReadyCard(month.toKotlinYearMonth(), onOpen = { onOpenRecap(month) })
+                            com.superfit.app.ui.recap.RecapReadyCard(month.toKotlinYearMonth(), onOpen = { onOpenRecap(month) }, onClose = { viewModel.closeRecapOnHome(month.toString()) })
                         }
 
                         // The ready-to-share card waits while the recap or a new best is offered.
-                        shareOffer?.takeIf { recapOffer == null && personalBests.toOffer == null }?.let { workout ->
+                        shareOffer?.takeIf { recapOffer == null && yearOffer == null && personalBests.toOffer == null }?.let { workout ->
                             LaunchedEffect(workout.merged.primary.id) {
                                 com.superfit.app.data.UsageEvents.shareOffer("shown", if (com.superfit.app.domain.ShareOffer.isRun(workout)) "run" else "walk")
                             }

@@ -71,6 +71,7 @@ fun HistoryScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     onOpenRecap: (java.time.YearMonth) -> Unit = {},
+    onOpenYearRecap: (Int) -> Unit = {},
     /** Shown as a tab of the bottom menu: no back arrow, and the menu handles the bottom edge. */
     asTab: Boolean = false,
     /** Goes up by one each time the Progress tab is tapped while already on it: scroll back to the top. */
@@ -211,6 +212,11 @@ fun HistoryScreen(
                         val newRecap = com.superfit.app.data.MonthlyRecapData.offeredMonth(LocalDate.now()).takeIf {
                             com.superfit.app.data.MonthlyRecapData.showAtTopOfProgress(LocalDate.now()) && it in viewModel.recapMonths
                         }
+                        // The year recap sits at the top while it's out (20 December to 15 January).
+                        val newYear = com.superfit.app.data.RecapData.showYearAtTopOfProgress(LocalDate.now().toKotlinLocalDate())?.takeIf { it in viewModel.recapYears }
+                        if (page == 0 && newYear != null) {
+                            com.superfit.app.ui.recap.YearRecapReadyCard(newYear, onOpen = { onOpenYearRecap(newYear) })
+                        }
                         if (page == 0 && newRecap != null) {
                             com.superfit.app.ui.recap.RecapReadyCard(newRecap.toKotlinYearMonth(), onOpen = { onOpenRecap(newRecap) })
                         }
@@ -276,7 +282,12 @@ fun HistoryScreen(
                                     }
                                 )
                                 Spacer(Modifier.height(8.dp))
-                                com.superfit.app.ui.recap.PastMonthsList((viewModel.recapMonths - setOfNotNull(newRecap)).map { it.toKotlinYearMonth() }) { onOpenRecap(it.toJavaYearMonth()) }
+                                com.superfit.app.ui.recap.PastMonthsList(
+                                    (viewModel.recapMonths - setOfNotNull(newRecap)).map { it.toKotlinYearMonth() },
+                                    { onOpenRecap(it.toJavaYearMonth()) },
+                                    years = viewModel.recapYears - setOfNotNull(newYear),
+                                    onOpenYear = onOpenYearRecap
+                                )
                                 if (context.packageName.endsWith(".debug")) {
                                     // Dev app only: see this month's recap so far, to check the cards before the 1st.
                                     androidx.compose.material3.TextButton(onClick = { onOpenRecap(java.time.YearMonth.now()) }) {

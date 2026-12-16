@@ -134,9 +134,26 @@ class DashboardViewModel(
     private val _recapOffer = MutableStateFlow<java.time.YearMonth?>(null)
     val recapOffer: StateFlow<java.time.YearMonth?> = _recapOffer.asStateFlow()
 
+    /** The year recap ("Your 2026") while Home offers it: from 20 December until it's closed there, at the latest 15 January. */
+    private val _yearOffer = MutableStateFlow<Int?>(null)
+    val yearOffer: StateFlow<Int?> = _yearOffer.asStateFlow()
+
+    /** Closes a recap card on Home ("2026-11" or "2026"); it stays in Progress. */
+    fun closeRecapOnHome(key: String) {
+        com.superfit.app.data.RecapData.closeOnHome(userPrefs(appContext), key)
+        com.superfit.app.data.UsageEvents.recapClosed(if (key.length == 4) "year" else "month")
+        if (key.length == 4) _yearOffer.value = null else _recapOffer.value = null
+    }
+
     fun refreshRecapOffer() {
         viewModelScope.launch {
             val today = LocalDate.now()
+            val kToday = today.toKotlinLocalDate()
+            _yearOffer.value = com.superfit.app.data.RecapData.yearOnHome(userPrefs(appContext), kToday)?.takeIf { year ->
+                runCatching {
+                    com.superfit.app.data.MonthlyRecapData.loadYear(appContext, repository, year, today)
+                }.getOrNull()?.cards?.any { it !is com.superfit.app.domain.RecapCard.Setup } == true
+            }
             val month = com.superfit.app.data.MonthlyRecapData.offeredMonth(today)
             _recapOffer.value = month.takeIf {
                 com.superfit.app.data.MonthlyRecapData.showOnHome(appContext, today) &&

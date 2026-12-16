@@ -33,9 +33,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.datetime.toKotlinLocalDate
 import kotlinx.datetime.toKotlinYearMonth
 
-class RecapViewModel(private val repository: DataRepository, private val appContext: Context, val month: YearMonth) : ViewModel() {
+/** A month's recap, or with [wholeYear] the year recap of [month]'s year. */
+class RecapViewModel(private val repository: DataRepository, private val appContext: Context, val month: YearMonth, val wholeYear: Boolean = false) : ViewModel() {
     private val _state = MutableStateFlow<RecapState>(RecapState.Loading)
     val state: StateFlow<RecapState> = _state.asStateFlow()
 
@@ -45,9 +47,16 @@ class RecapViewModel(private val repository: DataRepository, private val appCont
 
     fun reload() {
         viewModelScope.launch {
-            val recap = MonthlyRecapData.load(appContext, repository, month)
+            val recap = if (wholeYear) MonthlyRecapData.loadYear(appContext, repository, month.year) else MonthlyRecapData.load(appContext, repository, month)
             if (recap == null || recap.cards.none { it !is RecapCard.Setup }) {
                 _state.value = RecapState.TooLittle
+                return@launch
+            }
+            if (wholeYear) {
+                val today = LocalDate.now()
+                if (com.superfit.app.data.RecapData.yearOut(today.toKotlinLocalDate()) == month.year) com.superfit.app.data.RecapData.markYearOpened(com.superfit.app.data.userPrefs(appContext), month.year, today.toKotlinLocalDate())
+                UsageEvents.screenOpened("recap_year")
+                _state.value = RecapState.Ready(recap, MonthlyRecapData.yearWords(appContext, recap))
                 return@launch
             }
             if (month.isBefore(YearMonth.now())) MonthlyRecapData.markOpened(appContext, month)
@@ -62,7 +71,7 @@ class RecapViewModel(private val repository: DataRepository, private val appCont
 fun RecapScreen(viewModel: RecapViewModel, onBack: () -> Unit, onOpenSettings: () -> Unit) {
     val state by viewModel.state.collectAsState()
     val context = LocalContext.current
-    val host = remember { AndroidRecapHost(context, viewModel.month, onOpenSettings) }
+    val host = remember { AndroidRecapHost(context, viewModel.month, viewModel.wholeYear, onOpenSettings) }
     DisposableEffect(host) { onDispose { host.release() } }
     var inBackground by remember { mutableStateOf(false) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -77,13 +86,13 @@ fun RecapScreen(viewModel: RecapViewModel, onBack: () -> Unit, onOpenSettings: (
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
-    RecapStoryScreen(viewModel.month.toKotlinYearMonth(), state, host, inBackground, onBack, viewModel::reload)
+    RecapStoryScreen(viewModel.month.toKotlinYearMonth(), state, host, inBackground, onBack, viewModel::reload, viewModel.wholeYear)
 }
 
-private class AndroidRecapHost(context: Context, private val month: YearMonth, private val onOpenSettings: () -> Unit) : RecapHost {
+private class AndroidRecapHost(context: Context, private val month: YearMonth, private val wholeYear: Boolean, private val onOpenSettings: () -> Unit) : RecapHost {
     private val context = context.applicationContext
     private val activity = context
-    private val music = RecapMusic(this.context, month)
+    private val music = RecapMusic(this.context, month, wholeYear)
 
     override val healthName = "Health Connect"
     override val musicMuted get() = music.muted
@@ -96,8 +105,8 @@ private class AndroidRecapHost(context: Context, private val month: YearMonth, p
     override suspend fun shareVideo(stories: Int, frame: suspend (Int, Float) -> ImageBitmap, onProgress: (Float) -> Unit) {
         val dir = File(context.cacheDir, "shares").apply { mkdirs() }
         dir.listFiles()?.forEach { it.delete() }
-        val file = File(dir, "superfit-${month.month.name.lowercase()}-${month.year}.mp4")
-        RecapVideo.make(context, stories, { i, at -> RecapVideo.frameOf(frame(i, at).asAndroidBitmap()) }, RecapMusic.trackFor(month), file, onProgress)
+        val file = File(dir, if (wholeYear) "superfit-${month.year}.mp4" else "superfit-${month.month.name.lowercase()}-${month.year}.mp4")
+        RecapVideo.make(context, stories, { i, at -> RecapVideo.frameOf(frame(i, at).asAndroidBitmap()) }, RecapMusic.trackFor(month, wholeYear), file, onProgress)
         RecapVideo.share(activity, file)
     }
 

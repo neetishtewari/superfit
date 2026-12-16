@@ -90,7 +90,8 @@ sealed interface RecapCard {
     }
 }
 
-data class MonthRecap(val month: YearMonth, val loggedDays: Int, val cards: List<RecapCard>) {
+/** A month's recap, or with [wholeYear] the year recap of [month]'s year (built by [YearlyRecap]). */
+data class MonthRecap(val month: YearMonth, val loggedDays: Int, val cards: List<RecapCard>, val wholeYear: Boolean = false) {
     /** Fewer than 10 fully logged days: a shorter recap that leans on Health Connect. */
     val partial: Boolean get() = loggedDays < MonthlyRecap.FULL_DAYS
 }
@@ -286,7 +287,7 @@ object MonthlyRecap {
     /** "6:42" for 402 seconds a km. */
     fun pace(seconds: Long): String = "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"
 
-    private fun fibreOf(meal: NutritionEntryEntity): Double? =
+    internal fun fibreOf(meal: NutritionEntryEntity): Double? =
         MealItems.decode(meal.items)?.let { mi -> mi.items.sumOf { it.fiber * it.qty } }?.takeIf { it > 0 }
             ?: MealTags.decode(meal.qualityTags)?.takeIf { !it.estimated }?.fiberG
 

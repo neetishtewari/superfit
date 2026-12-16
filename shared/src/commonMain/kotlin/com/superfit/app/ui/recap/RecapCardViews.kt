@@ -45,6 +45,7 @@ import com.superfit.app.domain.RecapCard
 import com.superfit.app.domain.RecapWords
 import com.superfit.app.domain.RecapWriter
 import com.superfit.app.domain.StrengthSessions
+import com.superfit.app.domain.YearCard
 import com.superfit.app.domain.localMonthName
 import com.superfit.app.domain.localWeekdayName
 import com.superfit.app.theme.Manrope
@@ -68,7 +69,7 @@ val LocalRecapVideoReveal = compositionLocalOf<Float?> { null }
 
 /** 0 to 1 over a second once the card is playing; 1 straight away when it isn't animated. */
 @Composable
-private fun revealFraction(): Float {
+internal fun revealFraction(): Float {
     val reveal = LocalRecapReveal.current
     val progress = remember { Animatable(if (reveal == RecapReveal.Full) 1f else 0f) }
     LaunchedEffect(reveal) {
@@ -82,16 +83,22 @@ private fun revealFraction(): Float {
 }
 
 /** A recap card's own colours: background, main text, soft text and the accent for bars and numbers. */
-private data class StoryPalette(val bg: Color, val text: Color, val soft: Color, val accent: Color, val track: Color)
+internal data class StoryPalette(val bg: Color, val text: Color, val soft: Color, val accent: Color, val track: Color)
 
-private val Mint = StoryPalette(Color(0xFFCFEDE2), Color(0xFF0B3B2C), Color(0xFF2F5E4E), Color(0xFF075C44), Color(0x330B3B2C))
-private val Night = StoryPalette(Color(0xFF14201B), Color(0xFFF1F5F3), Color(0xFFA9BCB4), Color(0xFF34D399), Color(0x33FFFFFF))
-private val Cream = StoryPalette(Color(0xFFFFF1D6), Color(0xFF2A1D05), Color(0xFF6B5326), Color(0xFFB86E00), Color(0x332A1D05))
-private val Sky = StoryPalette(Color(0xFFD7EEF5), Color(0xFF06303D), Color(0xFF2E5966), Color(0xFF0A8FB0), Color(0x3306303D))
-private val Orange = StoryPalette(Color(0xFFF2A33A), Color(0xFF14201B), Color(0xFF3B2A12), Color(0xFF14201B), Color(0x3314201B))
-private val Paper = StoryPalette(Color(0xFFF4F7F6), Color(0xFF14201B), Color(0xFF55635C), Color(0xFF0E9F75), Color(0x2214201B))
+internal val Mint = StoryPalette(Color(0xFFCFEDE2), Color(0xFF0B3B2C), Color(0xFF2F5E4E), Color(0xFF075C44), Color(0x330B3B2C))
+internal val Night = StoryPalette(Color(0xFF14201B), Color(0xFFF1F5F3), Color(0xFFA9BCB4), Color(0xFF34D399), Color(0x33FFFFFF))
+internal val Cream = StoryPalette(Color(0xFFFFF1D6), Color(0xFF2A1D05), Color(0xFF6B5326), Color(0xFFB86E00), Color(0x332A1D05))
+internal val Sky = StoryPalette(Color(0xFFD7EEF5), Color(0xFF06303D), Color(0xFF2E5966), Color(0xFF0A8FB0), Color(0x3306303D))
+internal val Orange = StoryPalette(Color(0xFFF2A33A), Color(0xFF14201B), Color(0xFF3B2A12), Color(0xFF14201B), Color(0x3314201B))
+internal val Paper = StoryPalette(Color(0xFFF4F7F6), Color(0xFF14201B), Color(0xFF55635C), Color(0xFF0E9F75), Color(0x2214201B))
 
 private fun paletteFor(card: RecapCard): StoryPalette = when (card) {
+    is YearCard.Hello, is YearCard.Days, is YearCard.Next -> Night
+    is YearCard.Totals -> Paper
+    is YearCard.Goal, is YearCard.Better -> Mint
+    is YearCard.Plate -> Cream
+    is YearCard.Distance, is YearCard.Bests -> Sky
+    is YearCard.Strength, is YearCard.Type -> Orange
     is RecapCard.Goal, is RecapCard.Choices, is RecapCard.Body -> Mint
     is RecapCard.Needle, is RecapCard.Moving, is RecapCard.Rhythm -> Night
     is RecapCard.Calories -> Cream
@@ -101,6 +108,9 @@ private fun paletteFor(card: RecapCard): StoryPalette = when (card) {
 }
 
 fun monthName(month: YearMonth): String = localMonthName(month.month)
+
+/** "October", or "2026" for the year recap. */
+fun recapName(month: YearMonth, wholeYear: Boolean): String = if (wholeYear) "${month.year}" else monthName(month)
 
 private fun kicker(card: RecapCard): String = when (card) {
     is RecapCard.Goal -> "Goal"
@@ -116,11 +126,22 @@ private fun kicker(card: RecapCard): String = when (card) {
     is RecapCard.Reps -> "Reps"
     is RecapCard.Rhythm -> "Rhythm"
     is RecapCard.Setup -> "Setup"
+    is YearCard.Hello -> "Hello"
+    is YearCard.Totals -> "In numbers"
+    is YearCard.Goal -> "Goal"
+    is YearCard.Days -> "Day by day"
+    is YearCard.Plate -> "Your plate"
+    is YearCard.Better -> "Then and now"
+    is YearCard.Distance -> "Distance"
+    is YearCard.Bests -> "Best moments"
+    is YearCard.Strength -> "Strength"
+    is YearCard.Type -> "Your type"
+    is YearCard.Next -> "${card.nextYear}"
 }
 
 /** One recap story at 360 x 640 dp (9:16): header, the card's big moment, its words and the Superfit badge. */
 @Composable
-fun RecapStory(card: RecapCard, words: RecapWords, month: YearMonth, modifier: Modifier = Modifier) {
+fun RecapStory(card: RecapCard, words: RecapWords, month: YearMonth, modifier: Modifier = Modifier, wholeYear: Boolean = false) {
     val p = paletteFor(card)
     Column(
         modifier
@@ -139,7 +160,7 @@ fun RecapStory(card: RecapCard, words: RecapWords, month: YearMonth, modifier: M
             )
             Spacer(Modifier.width(10.dp))
             Text(
-                "YOUR ${monthName(month).uppercase()} · ${kicker(card).uppercase()}",
+                "YOUR ${recapName(month, wholeYear).uppercase()} · ${kicker(card).uppercase()}",
                 color = p.accent,
                 fontFamily = Manrope,
                 fontSize = 11.sp,
@@ -327,6 +348,7 @@ private fun Moment(card: RecapCard, p: StoryPalette) {
             }
         }
         is RecapCard.Setup -> Unit
+        is YearCard -> YearMoment(card, p)
     }
 }
 
@@ -358,7 +380,7 @@ private fun BodyMoment(c: BodyChange, p: StoryPalette) {
 
 /** Top 5 foods by calories: a strip of their shares, then each with how often; treats in amber. */
 @Composable
-private fun CalorieMoment(card: RecapCard.Calories, p: StoryPalette) {
+internal fun CalorieMoment(card: RecapCard.Calories, p: StoryPalette) {
     val c = card.sources
     val treatColor = Color(0xFFB86E00)
     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -403,7 +425,7 @@ private fun CalorieMoment(card: RecapCard.Calories, p: StoryPalette) {
 }
 
 @Composable
-private fun Big(value: String, unit: String, p: StoryPalette, countUp: Boolean = true) {
+internal fun Big(value: String, unit: String, p: StoryPalette, countUp: Boolean = true) {
     val f = revealFraction()
     val shown = RecapAutoplay.parse(value)?.takeIf { countUp && RecapAutoplay.worthCounting(it) }?.let { RecapAutoplay.format(it, f) } ?: value
     Row(verticalAlignment = Alignment.Bottom) {
@@ -414,12 +436,12 @@ private fun Big(value: String, unit: String, p: StoryPalette, countUp: Boolean =
 }
 
 @Composable
-private fun Small(text: String, p: StoryPalette, bold: Boolean = false) {
+internal fun Small(text: String, p: StoryPalette, bold: Boolean = false) {
     Text(text, color = p.soft, fontFamily = Manrope, fontSize = 12.sp, fontWeight = if (bold) FontWeight.Bold else FontWeight.Medium)
 }
 
 @Composable
-private fun Bar(fraction: Float, p: StoryPalette, modifier: Modifier = Modifier) {
+internal fun Bar(fraction: Float, p: StoryPalette, modifier: Modifier = Modifier) {
     val grown = fraction * revealFraction()
     Box(
         modifier
@@ -439,7 +461,7 @@ private fun Bar(fraction: Float, p: StoryPalette, modifier: Modifier = Modifier)
 }
 
 @Composable
-private fun MacroRow(label: String, value: String, fraction: Float, p: StoryPalette) {
+internal fun MacroRow(label: String, value: String, fraction: Float, p: StoryPalette) {
     Column {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(label, color = p.text, fontFamily = Manrope, fontSize = 14.sp, fontWeight = FontWeight.Bold)
@@ -451,7 +473,7 @@ private fun MacroRow(label: String, value: String, fraction: Float, p: StoryPale
 }
 
 @Composable
-private fun FactRow(title: String, detail: String?, dot: Color, p: StoryPalette) {
+internal fun FactRow(title: String, detail: String?, dot: Color, p: StoryPalette) {
     Row(verticalAlignment = Alignment.Top) {
         Box(
             Modifier
@@ -489,4 +511,4 @@ private fun MonthDots(card: RecapCard.Moving, p: StoryPalette) {
 }
 
 /** 12,345: grouped the same way on both phones, like the Android card did. */
-private fun g(n: Number): String = Decimals.grouped(n.toLong())
+internal fun g(n: Number): String = Decimals.grouped(n.toLong())
