@@ -14,9 +14,15 @@ import java.time.ZoneId
 object ImportedWorkouts {
 
     /** Workouts without doubles or hidden ones, newest first. */
-    fun views(context: Context, rows: List<ImportedWorkoutEntity>, prefs: WorkoutImportPrefs, bmr: Double): List<WorkoutView> =
+    fun views(
+        context: Context,
+        rows: List<ImportedWorkoutEntity>,
+        prefs: WorkoutImportPrefs,
+        bmr: Double,
+        weightKg: Double? = null
+    ): List<WorkoutView> =
         WorkoutMerge.merge(rows, prefs.mainApp, prefs.hiddenIds).map {
-            WorkoutDisplay.view(it, SourceAppNames.label(context, it.primary.sourcePackage), bmr)
+            WorkoutDisplay.view(it, SourceAppNames.label(context, it.primary.sourcePackage), bmr, weightKg)
         }
 
     fun byDate(views: List<WorkoutView>, zone: ZoneId = ZoneId.systemDefault()): Map<LocalDate, List<WorkoutView>> =

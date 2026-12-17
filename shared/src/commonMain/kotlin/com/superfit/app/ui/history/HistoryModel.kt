@@ -111,7 +111,9 @@ class HistoryModel(
             com.superfit.app.data.StatsLocal.load(
                 log = log,
                 prefs = prefs,
-                importedViews = { bmr -> WorkoutSync.views(log.importedWorkouts.getAll(), workoutPrefs, HealthSourceNames(prefs), bmr) },
+                importedViews = { bmr ->
+                    WorkoutSync.views(log.importedWorkouts.getAll(), workoutPrefs, HealthSourceNames(prefs), bmr, log.getProfile()?.weightKg)
+                },
                 scale = scaleReadings(),
                 zone = zone()
             )
@@ -122,7 +124,7 @@ class HistoryModel(
     /** Workouts from other apps (the phone's health app) by day, as Today shows them. */
     private suspend fun importedByDay(profile: UserProfileEntity, tz: TimeZone): Map<LocalDate, List<WorkoutView>> =
         DayTotalsBuilder.byDate(
-            WorkoutSync.views(log.importedWorkouts.getAll(), workoutPrefs, HealthSourceNames(prefs), PhysiologyEngine.calculateBmr(profile)),
+            WorkoutSync.views(log.importedWorkouts.getAll(), workoutPrefs, HealthSourceNames(prefs), PhysiologyEngine.calculateBmr(profile), profile.weightKg),
             tz
         )
 

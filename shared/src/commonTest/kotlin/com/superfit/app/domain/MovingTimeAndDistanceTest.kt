@@ -93,4 +93,30 @@ class MovingTimeAndDistanceTest {
         val rows = listOf(run(id = "ride", type = ExerciseTypes.BIKING), run(id = "gym", meters = null))
         assertEquals(emptyList(), DayDistance.footWorkouts(rows))
     }
+
+    @Test
+    fun aRunSavedWithoutCaloriesGetsAnEstimateFromWeight() {
+        // Strava saved no calories: 5.10 km at 55 kg is about 1 kcal per kg per km.
+        val row = run(movingMillis = (24 * 60 + 7) * 1000L)
+        val v = WorkoutDisplay.view(WorkoutMerge.merge(listOf(row)).single(), "Strava", 1_300.0, weightKg = 55.0)
+        assertEquals(280.5, v.exerciseKcal!!, 0.01)
+        assertEquals(true, v.kcalEstimated)
+        assertEquals(280.5, WorkoutDisplay.dayExerciseKcal(listOf(v), 0.0), 0.01)
+    }
+
+    @Test
+    fun walksCountHalfAndNoWeightMeansNoEstimate() {
+        val walk = run(type = ExerciseTypes.WALKING, meters = 4_000.0)
+        val v = WorkoutDisplay.view(WorkoutMerge.merge(listOf(walk)).single(), "Strava", 1_300.0, weightKg = 70.0)
+        assertEquals(140.0, v.exerciseKcal!!, 0.01)
+        assertNull(view(run()).exerciseKcal)
+    }
+
+    @Test
+    fun caloriesTheAppSavedAreNeverReplaced() {
+        val row = run().copy(totalKcal = 400.0)
+        val v = WorkoutDisplay.view(WorkoutMerge.merge(listOf(row)).single(), "Strava", 1_300.0, weightKg = 55.0)
+        assertEquals(false, v.kcalEstimated)
+        assertEquals(WorkoutMerge.exerciseKcal(400.0, row.endTime - row.startTime, 1_300.0), v.exerciseKcal!!, 0.01)
+    }
 }

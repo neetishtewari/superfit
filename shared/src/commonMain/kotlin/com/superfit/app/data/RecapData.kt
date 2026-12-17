@@ -249,7 +249,7 @@ object RecapData {
     private suspend fun inputs(log: LogRepository, prefs: Prefs, asOf: LocalDate, zone: TimeZone, strengthTagsFor: (LocalDate) -> Boolean): RecapInputs? {
         val profile = log.getProfile() ?: return null
         fun dateOf(ms: Long) = Instant.fromEpochMilliseconds(ms).toLocalDateTime(zone).date
-        val views = WorkoutSync.views(log.importedWorkouts.getAll(), WorkoutImportPrefs(prefs), HealthSourceNames(prefs), PhysiologyEngine.calculateBmr(profile))
+        val views = WorkoutSync.views(log.importedWorkouts.getAll(), WorkoutImportPrefs(prefs), HealthSourceNames(prefs), PhysiologyEngine.calculateBmr(profile), profile.weightKg)
         val imported = DayTotalsBuilder.byDate(views, zone)
         val nutrition = log.getAllNutritionEntries()
         val workouts = log.getAllWorkoutEntries()

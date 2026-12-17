@@ -75,7 +75,8 @@ class DailyReminderWorker(
                     applicationContext,
                     database.importedWorkoutDao().getBetween(startOfDay, endOfDay),
                     workoutPrefs,
-                    PhysiologyEngine.calculateBmr(p)
+                    PhysiologyEngine.calculateBmr(p),
+                    p.weightKg
                 )
             } else {
                 emptyList()
@@ -117,7 +118,7 @@ class DailyReminderWorker(
                     maintenanceCalories = if (customMacroEnabled) null else tdee,
                     historyNutrition = database.nutritionDao().getAllEntries(),
                     historyWorkouts = database.workoutDao().getAllEntries() + if (workoutPrefs.enabled) {
-                        ImportedWorkouts.views(applicationContext, database.importedWorkoutDao().getAll(), workoutPrefs, bmr)
+                        ImportedWorkouts.views(applicationContext, database.importedWorkoutDao().getAll(), workoutPrefs, bmr, profile?.weightKg)
                             .map(ImportedWorkouts::coachEntry)
                     } else {
                         emptyList()

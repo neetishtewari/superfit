@@ -132,7 +132,7 @@ class TodayModel(
 
     /** Workouts from other apps as Today and the usual day show them; empty while the import is off. */
     private fun workoutViews(rows: List<ImportedWorkoutEntity>, profile: UserProfileEntity): List<WorkoutView> =
-        WorkoutSync.views(rows, workoutPrefs, sourceNames, PhysiologyEngine.calculateBmr(profile))
+        WorkoutSync.views(rows, workoutPrefs, sourceNames, PhysiologyEngine.calculateBmr(profile), profile.weightKg)
 
     val state: StateFlow<DashboardUiState> = dayState(today).stateIn(scope, SharingStarted.Eagerly, DashboardUiState.Loading)
 
@@ -507,7 +507,8 @@ class TodayModel(
     }
 
     /** Every workout from other apps as Today shows them, for the share cards; empty while the import is off. */
-    suspend fun importedViews(bmr: Double): List<WorkoutView> = WorkoutSync.views(log.importedWorkouts.getAll(), workoutPrefs, sourceNames, bmr)
+    suspend fun importedViews(bmr: Double): List<WorkoutView> =
+        WorkoutSync.views(log.importedWorkouts.getAll(), workoutPrefs, sourceNames, bmr, log.getProfile()?.weightKg)
 
     /**
      * Today's "ready to share" card, as on Android: the newest run, or long enough walk, from today

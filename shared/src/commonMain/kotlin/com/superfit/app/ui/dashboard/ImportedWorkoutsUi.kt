@@ -133,7 +133,8 @@ fun ImportedWorkoutRow(workout: WorkoutView, onHide: () -> Unit, showDay: Boolea
             Row(verticalAlignment = Alignment.CenterVertically) {
                 workout.shownKcal?.let {
                     Text(
-                        text = "${it.toInt()} kcal",
+                        // "~" when worked out from distance and weight because the app saved none.
+                        text = "${if (workout.kcalEstimated) "~" else ""}${it.toInt()} kcal",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         color = ElectricCyan
