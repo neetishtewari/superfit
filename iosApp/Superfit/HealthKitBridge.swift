@@ -274,7 +274,7 @@ final class HealthKitBridge: NSObject, IosHealth {
             paused += max(0, workout.endDate.timeIntervalSince(start))
         }
         let candidates = [workout.duration, elapsed - paused].filter { $0 > 0 && $0 < elapsed - 1 }
-        return candidates.min() ?: 0
+        return candidates.min() ?? 0
     }
 
     private static func range(_ startMs: Int64, _ endMs: Int64) -> NSPredicate {
