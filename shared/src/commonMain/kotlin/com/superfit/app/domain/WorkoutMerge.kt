@@ -9,6 +9,13 @@ data class MergedWorkout(
     val memberIds: List<String>
 ) {
     val durationMillis: Long get() = primary.endTime - primary.startTime
+
+    /**
+     * Time spent moving: the recording app's own moving time when it paused (Strava, auto-pause),
+     * else start to end. Pace and the minutes shown use this, so they match the app; calories keep
+     * using [durationMillis], since resting burn runs through the pauses too.
+     */
+    val movingMillis: Long get() = primary.movingMillis?.takeIf { it in 1..durationMillis } ?: durationMillis
 }
 
 /**
@@ -89,6 +96,25 @@ object WorkoutMerge {
         ExerciseTypes.BIKING_STATIONARY -> ExerciseTypes.BIKING
         ExerciseTypes.SWIMMING_OPEN_WATER -> ExerciseTypes.SWIMMING_POOL
         else -> type
+    }
+
+    /**
+     * Start to end without the paused stretches (overlaps counted once), or null when there were
+     * none or they don't add up to a sensible moving time.
+     */
+    fun movingMillis(startTime: Long, endTime: Long, pauses: List<Pair<Long, Long>>): Long? {
+        var paused = 0L
+        var coveredTo = startTime
+        for ((from, to) in pauses.sortedBy { it.first }) {
+            val a = maxOf(from, coveredTo)
+            val b = minOf(to, endTime)
+            if (b > a) {
+                paused += b - a
+                coveredTo = b
+            }
+        }
+        val moving = endTime - startTime - paused
+        return moving.takeIf { paused > 0 && it > 0 }
     }
 
     /**

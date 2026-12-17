@@ -230,6 +230,7 @@ final class HealthKitBridge: NSObject, IosHealth {
         let activeFromSamples = workout.statistics(for: HKQuantityType(.activeEnergyBurned))?.sumQuantity()?.doubleValue(for: .kilocalorie()) ?? 0
         let active = activeFromSamples > 0 ? activeFromSamples : workout.totalEnergyBurned?.doubleValue(for: .kilocalorie()) ?? 0
         let end = max(workout.endDate, workout.startDate.addingTimeInterval(workout.duration))
+        let moving = movingSeconds(workout, elapsed: end.timeIntervalSince(workout.startDate))
         let heartRate = workout.statistics(for: HKQuantityType(.heartRate))?.averageQuantity()?
             .doubleValue(for: HKUnit.count().unitDivided(by: .minute())) ?? 0
         let indoorFlag = (workout.metadata?[HKMetadataKeyIndoorWorkout] as? NSNumber)?.boolValue ?? false
@@ -245,8 +246,35 @@ final class HealthKitBridge: NSObject, IosHealth {
             endMs: Int64(end.timeIntervalSince1970 * 1000),
             distanceMeters: distance,
             activeKcal: active,
-            avgHeartRate: heartRate
+            avgHeartRate: heartRate,
+            movingMs: Int64(moving * 1000)
         )
+    }
+
+    /// Time spent moving, when the app paused: Strava saves its moving time as the workout's
+    /// duration and the clock time as start to end; the Apple Watch saves pause events. 0 when
+    /// there were no pauses, so pace is then timed from start to end.
+    private static func movingSeconds(_ workout: HKWorkout, elapsed: TimeInterval) -> TimeInterval {
+        var paused: TimeInterval = 0
+        var pausedAt: Date?
+        for event in (workout.workoutEvents ?? []).sorted(by: { $0.dateInterval.start < $1.dateInterval.start }) {
+            switch event.type {
+            case .pause, .motionPaused:
+                if pausedAt == nil { pausedAt = event.dateInterval.start }
+            case .resume, .motionResumed:
+                if let start = pausedAt {
+                    paused += max(0, event.dateInterval.start.timeIntervalSince(start))
+                    pausedAt = nil
+                }
+            default:
+                break
+            }
+        }
+        if let start = pausedAt {
+            paused += max(0, workout.endDate.timeIntervalSince(start))
+        }
+        let candidates = [workout.duration, elapsed - paused].filter { $0 > 0 && $0 < elapsed - 1 }
+        return candidates.min() ?: 0
     }
 
     private static func range(_ startMs: Int64, _ endMs: Int64) -> NSPredicate {

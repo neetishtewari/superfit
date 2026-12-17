@@ -39,6 +39,7 @@ object WorkoutDisplay {
     fun view(merged: MergedWorkout, sourceName: String, bmr: Double): WorkoutView {
         val w = merged.primary
         val durationMillis = merged.durationMillis
+        val movingMillis = merged.movingMillis
         val km = w.distanceMeters?.div(1000.0)?.takeIf { it >= 0.05 }
         val foot = w.exerciseType in FOOT_TYPES
         val wheels = w.exerciseType in WHEEL_TYPES
@@ -46,10 +47,10 @@ object WorkoutDisplay {
             merged = merged,
             title = title(w.exerciseType),
             sourceName = sourceName,
-            minutes = (durationMillis / 60_000.0).roundToLong(),
+            minutes = (movingMillis / 60_000.0).roundToLong(),
             distanceKm = km,
-            paceSecondsPerKm = if (foot && km != null) (durationMillis / 1000.0 / km).roundToLong() else null,
-            speedKmh = if (wheels && km != null) km / (durationMillis / 3_600_000.0) else null,
+            paceSecondsPerKm = if (foot && km != null) (movingMillis / 1000.0 / km).roundToLong() else null,
+            speedKmh = if (wheels && km != null) km / (movingMillis / 3_600_000.0) else null,
             avgHeartRate = w.avgHeartRate,
             exerciseKcal = w.totalKcal?.let { WorkoutMerge.exerciseKcal(it, durationMillis, bmr) },
             shownKcal = if (WorkoutKcalShowsTotal) w.totalKcal else w.totalKcal?.let { WorkoutMerge.exerciseKcal(it, durationMillis, bmr) }

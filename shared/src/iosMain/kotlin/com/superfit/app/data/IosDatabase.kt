@@ -57,6 +57,13 @@ private val IOS_MIGRATION_11_12 = object : Migration(11, 12) {
     }
 }
 
+/** A workout's moving time (version 13). Same change as Android's MIGRATION_12_13. */
+private val IOS_MIGRATION_12_13 = object : Migration(12, 13) {
+    override fun migrate(connection: SQLiteConnection) {
+        MIGRATION_12_13_SQL.forEach(connection::execSQL)
+    }
+}
+
 /**
  * Opens the database of the person signed in now, one file per account like on Android. The
  * iPhone started at version 9, so it needs none of Android's older upgrade steps.
@@ -64,6 +71,6 @@ private val IOS_MIGRATION_11_12 = object : Migration(11, 12) {
 fun openIosDatabase(uid: String): SuperfitDatabase =
     Room.databaseBuilder<SuperfitDatabase>(name = "${iosAppFolder()}/superfit_database_$uid.db")
         .setDriver(BundledSQLiteDriver())
-        .addMigrations(IOS_MIGRATION_9_10, IOS_MIGRATION_10_11, IOS_MIGRATION_11_12)
+        .addMigrations(IOS_MIGRATION_9_10, IOS_MIGRATION_10_11, IOS_MIGRATION_11_12, IOS_MIGRATION_12_13)
         .setQueryCoroutineContext(Dispatchers.IO)
         .build()

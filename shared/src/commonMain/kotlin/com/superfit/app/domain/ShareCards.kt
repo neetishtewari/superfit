@@ -191,7 +191,7 @@ object ShareCards {
         val start = at(w.startTime, zone)
         val hasDistance = w.distanceKm != null
         val stats = buildList {
-            if (hasDistance) add(CardStat("TIME", duration(w.merged.durationMillis)))
+            if (hasDistance) add(CardStat("TIME", duration(w.merged.movingMillis)))
             w.paceSecondsPerKm?.let { add(CardStat("PACE", pace(it), "/km")) }
             w.speedKmh?.let { add(CardStat("SPEED", Decimals.one(it), "km/h")) }
             w.avgHeartRate?.let { add(CardStat("AVG HEART RATE", "$it", "bpm")) }
@@ -319,7 +319,7 @@ object ShareCards {
                 detail = b.workout?.let { w ->
                     listOfNotNull(
                         w.distanceKm?.let { Decimals.fixed(it, 2) + " km run" },
-                        duration(w.merged.durationMillis)
+                        duration(w.merged.movingMillis)
                     ).joinToString(" · ")
                 },
                 previous = prev?.let { pace(it.roundToLong()) + " /km" + previousDate },
@@ -343,7 +343,7 @@ object ShareCards {
                 bigValue = Decimals.fixed(b.value, 2),
                 bigUnit = "km",
                 detail = b.workout?.let { w ->
-                    listOfNotNull(duration(w.merged.durationMillis), w.paceSecondsPerKm?.let { pace(it) + " /km" }).joinToString(" · ")
+                    listOfNotNull(duration(w.merged.movingMillis), w.paceSecondsPerKm?.let { pace(it) + " /km" }).joinToString(" · ")
                 } ?: "running and walking",
                 previous = prev?.let { Decimals.fixed(it, 2) + " km" + previousDate },
                 gain = prev?.let { "+" + Decimals.fixed(abs(b.value - it), 2) + " km" },

@@ -119,7 +119,9 @@ data class ImportedWorkoutEntity(
     val totalKcal: Double? = null,
     val avgHeartRate: Long? = null,
     // False until distance, calories and heart rate have been read, so a cut-short import fills them in later.
-    val detailsRead: Boolean = false
+    val detailsRead: Boolean = false,
+    // Time actually moving, when the app recorded pauses (Strava's moving time); null = start to end (version 13).
+    val movingMillis: Long? = null
 )
 
 /**

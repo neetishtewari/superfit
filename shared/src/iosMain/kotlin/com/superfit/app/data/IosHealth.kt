@@ -2,6 +2,7 @@ package com.superfit.app.data
 
 import com.superfit.app.domain.AppleWorkoutTypes
 import com.superfit.app.domain.BodyValue
+import com.superfit.app.domain.DayDistance
 import com.superfit.app.domain.HeartSample
 import com.superfit.app.domain.ScaleReading
 import com.superfit.app.domain.SleepNight
@@ -9,6 +10,7 @@ import com.superfit.app.domain.SleepSpan
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.time.ExperimentalTime
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
@@ -61,8 +63,8 @@ class IosBodySample(val id: String, val timeMs: Long, val value: Double, val sou
 
 /**
  * One Apple Health workout as Swift reads it. [appleType] is HKWorkoutActivityType's raw value;
- * [indoor] is true for indoor runs, rides and rows and for pool swims. Values Apple Health
- * doesn't have are 0.
+ * [indoor] is true for indoor runs, rides and rows and for pool swims. [movingMs] is the time
+ * spent moving when the app paused (Strava's moving time). Values Apple Health doesn't have are 0.
  */
 class IosWorkout(
     val id: String,
@@ -74,7 +76,8 @@ class IosWorkout(
     val endMs: Long,
     val distanceMeters: Double,
     val activeKcal: Double,
-    val avgHeartRate: Double
+    val avgHeartRate: Double,
+    val movingMs: Long
 )
 
 class IosHealthException(message: String) : Exception(message)
@@ -101,7 +104,19 @@ class IosHealthSource(private val ios: IosHealth, private val zone: () -> TimeZo
 
     override suspend fun readDistanceMeters(date: LocalDate): Double? {
         val (start, end) = range(date)
-        return sum("distanceM", start, end)
+        val day = sum("distanceM", start, end)
+        // Strava and similar apps save a run's GPS distance only on the workout, so the day's
+        // readings (the phone's step-based guess) come up short; see DayDistance.
+        val workouts = try {
+            readIosWorkouts(start, end)?.let { list -> DayDistance.footWorkouts(list.map { AppleWorkouts.row(it, 0.0) }) }.orEmpty()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            emptyList()
+        }
+        if (workouts.isEmpty()) return day
+        val inWorkout = workouts.map { w -> w to (sum("distanceM", w.startTime, minOf(w.endTime, end)) ?: 0.0) }
+        return DayDistance.total(day ?: 0.0, inWorkout)
     }
 
     override suspend fun readExerciseMinutes(date: LocalDate): Double? {
@@ -123,11 +138,7 @@ class IosHealthSource(private val ios: IosHealth, private val zone: () -> TimeZo
     }
 
     override suspend fun readWorkouts(fromMs: Long, toMs: Long, bmr: Double): List<HealthWorkout>? {
-        val workouts = suspendCancellableCoroutine<List<IosWorkout>?> { c ->
-            ios.workouts(fromMs, toMs) { list, error ->
-                if (error != null) c.resumeWithException(IosHealthException(error)) else c.resume(list)
-            }
-        } ?: return null
+        val workouts = readIosWorkouts(fromMs, toMs) ?: return null
         return workouts.map { HealthWorkout(AppleWorkouts.row(it, bmr), it.sourceName) }
     }
 
@@ -160,6 +171,12 @@ class IosHealthSource(private val ios: IosHealth, private val zone: () -> TimeZo
         }
     }
 
+    private suspend fun readIosWorkouts(fromMs: Long, toMs: Long): List<IosWorkout>? = suspendCancellableCoroutine { c ->
+        ios.workouts(fromMs, toMs) { list, error ->
+            if (error != null) c.resumeWithException(IosHealthException(error)) else c.resume(list)
+        }
+    }
+
     private suspend fun sum(kind: String, start: Long, end: Long): Double? = suspendCancellableCoroutine { c ->
         ios.sum(kind, start, end) { value, error ->
             if (error != null) c.resumeWithException(IosHealthException(error)) else c.resume(value)
@@ -188,7 +205,8 @@ object AppleWorkouts {
             distanceMeters = w.distanceMeters.takeIf { it > 0 },
             totalKcal = w.activeKcal.takeIf { it > 0 }?.plus(resting),
             avgHeartRate = w.avgHeartRate.takeIf { it > 0 }?.let { kotlin.math.round(it).toLong() },
-            detailsRead = true
+            detailsRead = true,
+            movingMillis = w.movingMs.takeIf { it > 0 && it < w.endMs - w.startMs }
         )
     }
 }

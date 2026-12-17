@@ -197,6 +197,13 @@ internal object SuperfitMigrations {
         }
     }
 
+    // A workout's moving time, without its pauses.
+    val MIGRATION_12_13 = object : Migration(12, 13) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            MIGRATION_12_13_SQL.forEach(db::execSQL)
+        }
+    }
+
     val ALL_MIGRATIONS: Array<Migration> = arrayOf(
         MIGRATION_1_2,
         MIGRATION_2_3,
@@ -210,6 +217,7 @@ internal object SuperfitMigrations {
         MIGRATION_8_9,
         MIGRATION_9_10,
         MIGRATION_10_11,
-        MIGRATION_11_12
+        MIGRATION_11_12,
+        MIGRATION_12_13
     )
 }
