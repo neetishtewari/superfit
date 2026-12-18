@@ -27,11 +27,6 @@ import java.time.ZoneId
 
 class HealthConnectManager(private val context: Context) {
 
-    companion object {
-        /** Reading while Superfit is closed, so the home-screen widget stays up to date. */
-        const val BACKGROUND_PERMISSION = "android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND"
-    }
-
     val healthConnectClient by lazy {
         try {
             HealthConnectClient.getOrCreate(context)
@@ -320,6 +315,9 @@ class HealthConnectManager(private val context: Context) {
     }
 
     companion object {
+        /** Reading while Superfit is closed, so the home-screen widget stays up to date. */
+        const val BACKGROUND_PERMISSION = "android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND"
+
         /**
          * Apps of watches and bands. Each already merges its own watch and phone steps without
          * counting twice, so when one has data it beats Google Fit and the phone's own counter.
