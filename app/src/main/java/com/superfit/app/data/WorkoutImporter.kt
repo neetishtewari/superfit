@@ -5,6 +5,7 @@ import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.aggregate.AggregateMetric
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.DistanceRecord
+import androidx.health.connect.client.records.ExerciseSegment
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
@@ -68,12 +69,19 @@ object WorkoutImporter {
                     sourcePackage = session.metadata.dataOrigin.packageName,
                     exerciseType = session.exerciseType,
                     startTime = session.startTime.toEpochMilli(),
-                    endTime = session.endTime.toEpochMilli()
+                    endTime = session.endTime.toEpochMilli(),
+                    movingMillis = WorkoutMerge.movingMillis(
+                        session.startTime.toEpochMilli(),
+                        session.endTime.toEpochMilli(),
+                        session.segments
+                            .filter { it.segmentType == ExerciseSegment.EXERCISE_SEGMENT_TYPE_PAUSE }
+                            .map { it.startTime.toEpochMilli() to it.endTime.toEpochMilli() }
+                    )
                 )
                 if (!WorkoutMerge.isValid(row)) return@mapNotNull null
                 val previous = known[row.id]
                 if (previous != null && previous.detailsRead && previous.endTime == row.endTime) {
-                    previous.copy(exerciseType = row.exerciseType, startTime = row.startTime)
+                    previous.copy(exerciseType = row.exerciseType, startTime = row.startTime, movingMillis = row.movingMillis)
                 } else {
                     reader.read(session, row)
                 }

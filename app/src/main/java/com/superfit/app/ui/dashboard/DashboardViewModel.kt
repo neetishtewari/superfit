@@ -643,7 +643,7 @@ class DashboardViewModel(
             // Workouts from other apps, named the way this phone names their apps.
             val workoutPrefs = repository.workoutImportPrefs
             val importedWorkouts = if (workoutPrefs.enabled) {
-                ImportedWorkouts.views(appContext, importedRows, workoutPrefs, PhysiologyEngine.calculateBmr(profile))
+                ImportedWorkouts.views(appContext, importedRows, workoutPrefs, PhysiologyEngine.calculateBmr(profile), profile.weightKg)
             } else {
                 emptyList()
             }
@@ -703,7 +703,7 @@ class DashboardViewModel(
         if (profile == null) return@combine BestsUiState()
         val prefs = repository.workoutImportPrefs
         val views = if (prefs.enabled && prefs.lastImportMillis > 0) {
-            ImportedWorkouts.views(appContext, rows, prefs, PhysiologyEngine.calculateBmr(profile))
+            ImportedWorkouts.views(appContext, rows, prefs, PhysiologyEngine.calculateBmr(profile), profile.weightKg)
         } else {
             emptyList()
         }
@@ -777,7 +777,7 @@ class DashboardViewModel(
     ) { profile, rows, _ ->
         val prefs = repository.workoutImportPrefs
         if (profile == null || !prefs.enabled) return@combine null
-        val views = ImportedWorkouts.views(appContext, rows, prefs, PhysiologyEngine.calculateBmr(profile))
+        val views = ImportedWorkouts.views(appContext, rows, prefs, PhysiologyEngine.calculateBmr(profile), profile.weightKg)
         val sharePrefs = com.superfit.app.data.ShareCardPrefs.of(appContext)
         com.superfit.app.domain.ShareOffer.pick(
             workouts = views,

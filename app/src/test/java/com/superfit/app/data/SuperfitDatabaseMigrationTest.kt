@@ -86,7 +86,7 @@ class SuperfitDatabaseMigrationTest {
         try {
             // Opening the database runs the migrations and Room's schema validation.
             val db = database.openHelper.writableDatabase
-            assertEquals(12, db.version)
+            assertEquals(13, db.version)
 
             db.query("SELECT weightKg, startingWeightKg, fitnessLevel FROM user_profile WHERE id = 0").use { cursor ->
                 assertEquals(1, cursor.count)
@@ -124,6 +124,10 @@ class SuperfitDatabaseMigrationTest {
             db.query("SELECT COUNT(*) FROM imported_workouts").use { cursor ->
                 cursor.moveToFirst()
                 assertEquals(0, cursor.getInt(0))
+            }
+            // Workouts carry a moving time (version 13), filled in by the next import.
+            db.query("SELECT movingMillis FROM imported_workouts").use { cursor ->
+                assertEquals(0, cursor.count)
             }
             // Sets added to watch workouts start empty.
             db.query("SELECT COUNT(*) FROM strength_logs").use { cursor ->

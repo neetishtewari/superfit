@@ -273,7 +273,7 @@ class DataRepository(
     suspend fun getImportedWorkoutViews(bmr: Double): List<com.superfit.app.domain.WorkoutView> {
         val prefs = workoutImportPrefs
         if (!prefs.enabled) return emptyList()
-        return ImportedWorkouts.views(context, getAllImportedWorkouts(), prefs, bmr)
+        return ImportedWorkouts.views(context, getAllImportedWorkouts(), prefs, bmr, getProfile()?.weightKg)
     }
 
     /** Voice-logged workouts plus imported ones, for the coach. */

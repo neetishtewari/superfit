@@ -16,7 +16,9 @@ data class WorkoutView(
     /** The part above resting burn: what the food budget adds for this workout. */
     val exerciseKcal: Double?,
     /** The calories to show, matching what the watch app shows (see [WorkoutKcalShowsTotal]). */
-    val shownKcal: Double? = exerciseKcal
+    val shownKcal: Double? = exerciseKcal,
+    /** True when the app saved no calories and Superfit worked them out from distance and weight. */
+    val kcalEstimated: Boolean = false
 ) {
     val startTime: Long get() = merged.primary.startTime
 
@@ -36,24 +38,44 @@ data class WorkoutView(
 
 object WorkoutDisplay {
 
-    fun view(merged: MergedWorkout, sourceName: String, bmr: Double): WorkoutView {
+    /** [weightKg], when known, lets a run or walk saved without calories (Strava) get an estimate. */
+    fun view(merged: MergedWorkout, sourceName: String, bmr: Double, weightKg: Double? = null): WorkoutView {
         val w = merged.primary
         val durationMillis = merged.durationMillis
+        val movingMillis = merged.movingMillis
         val km = w.distanceMeters?.div(1000.0)?.takeIf { it >= 0.05 }
         val foot = w.exerciseType in FOOT_TYPES
         val wheels = w.exerciseType in WHEEL_TYPES
+        val estimated = if (w.totalKcal == null && foot && km != null) estimateExerciseKcal(w.exerciseType, km, weightKg) else null
+        val restingKcal = bmr * durationMillis / (24.0 * 3600 * 1000)
         return WorkoutView(
             merged = merged,
             title = title(w.exerciseType),
             sourceName = sourceName,
-            minutes = (durationMillis / 60_000.0).roundToLong(),
+            minutes = (movingMillis / 60_000.0).roundToLong(),
             distanceKm = km,
-            paceSecondsPerKm = if (foot && km != null) (durationMillis / 1000.0 / km).roundToLong() else null,
-            speedKmh = if (wheels && km != null) km / (durationMillis / 3_600_000.0) else null,
+            paceSecondsPerKm = if (foot && km != null) (movingMillis / 1000.0 / km).roundToLong() else null,
+            speedKmh = if (wheels && km != null) km / (movingMillis / 3_600_000.0) else null,
             avgHeartRate = w.avgHeartRate,
-            exerciseKcal = w.totalKcal?.let { WorkoutMerge.exerciseKcal(it, durationMillis, bmr) },
-            shownKcal = if (WorkoutKcalShowsTotal) w.totalKcal else w.totalKcal?.let { WorkoutMerge.exerciseKcal(it, durationMillis, bmr) }
+            exerciseKcal = w.totalKcal?.let { WorkoutMerge.exerciseKcal(it, durationMillis, bmr) } ?: estimated,
+            shownKcal = when {
+                w.totalKcal != null -> if (WorkoutKcalShowsTotal) w.totalKcal else WorkoutMerge.exerciseKcal(w.totalKcal, durationMillis, bmr)
+                estimated != null -> if (WorkoutKcalShowsTotal) estimated + restingKcal else estimated
+                else -> null
+            },
+            kcalEstimated = estimated != null
         )
+    }
+
+    /**
+     * Calories above resting for a run or walk with no calories saved: about 1 kcal per kg of body
+     * weight per km running and half that walking or hiking (the ACSM net cost of moving on foot,
+     * which hardly depends on speed). Null without a weight.
+     */
+    fun estimateExerciseKcal(type: Int, km: Double, weightKg: Double?): Double? {
+        val kg = weightKg?.takeIf { it in 25.0..350.0 } ?: return null
+        val perKgKm = if (type == E.RUNNING || type == E.RUNNING_TREADMILL) 1.0 else 0.5
+        return perKgKm * kg * km
     }
 
     /** Names for Health Connect's own exercise types; anything else is a "Workout". */

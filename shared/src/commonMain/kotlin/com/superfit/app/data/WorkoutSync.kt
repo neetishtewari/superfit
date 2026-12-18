@@ -57,12 +57,18 @@ object WorkoutSync {
     }
 
     /** Workouts without doubles or hidden ones, newest first, named after the app that recorded them. */
-    fun views(rows: List<ImportedWorkoutEntity>, prefs: WorkoutImportPrefs, names: HealthSourceNames, bmr: Double): List<WorkoutView> =
+    fun views(
+        rows: List<ImportedWorkoutEntity>,
+        prefs: WorkoutImportPrefs,
+        names: HealthSourceNames,
+        bmr: Double,
+        weightKg: Double? = null
+    ): List<WorkoutView> =
         if (!prefs.enabled) {
             emptyList()
         } else {
             WorkoutMerge.merge(rows, prefs.mainApp, prefs.hiddenIds).map {
-                WorkoutDisplay.view(it, names.label(it.primary.sourcePackage), bmr)
+                WorkoutDisplay.view(it, names.label(it.primary.sourcePackage), bmr, weightKg)
             }
         }
 

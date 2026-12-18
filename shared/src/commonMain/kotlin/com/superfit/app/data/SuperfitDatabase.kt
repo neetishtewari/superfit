@@ -26,7 +26,7 @@ import androidx.room.RoomDatabaseConstructor
         StrengthLogEntity::class,
         SavedWorkoutEntity::class
     ],
-    version = 12,
+    version = 13,
     exportSchema = true
 )
 @ConstructedBy(SuperfitDatabaseConstructor::class)
@@ -53,6 +53,11 @@ val MIGRATION_11_12_SQL = listOf(
     "ALTER TABLE `strength_logs` ADD COLUMN `name` TEXT NOT NULL DEFAULT ''",
     "CREATE TABLE IF NOT EXISTS `saved_workouts` (`cloudId` TEXT NOT NULL, `name` TEXT NOT NULL, `kind` TEXT NOT NULL, " +
         "`exercises` TEXT NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`cloudId`))"
+)
+
+/** The version 12 to 13 change, run by both apps' migrations: a workout's moving time, without its pauses. */
+val MIGRATION_12_13_SQL = listOf(
+    "ALTER TABLE `imported_workouts` ADD COLUMN `movingMillis` INTEGER"
 )
 
 // Room writes the body of this for each platform.
