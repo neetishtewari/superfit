@@ -1,4 +1,4 @@
-# Widget reach and smart move line (design, awaiting approval)
+# Widget reach and smart move line (design v3)
 
 Plan page with mock-ups: https://claude.ai/artifact/HkhXsXfL1nEZFPVd2LXPC9
 
@@ -32,8 +32,15 @@ Walk minutes = gap / (3.5 MET x kg x 3.5 / 200), rounded to 5, 5-45. Nothing log
 
 Layout: Android 3x1 keeps mic + camera, the line replaces the "of 2,100" subline; widths of 4+ cells add a Log workout button (`TodayLaunch.WORKOUT`, new `ACTION_WORKOUT_LOG`). iPhone small: number, line, mic + camera; medium adds the workout button; Lock Screen rectangular shows the line instead of "of".
 
-## Freshness
-No new permission. Android background Health Connect reads may be refused without READ_HEALTH_DATA_IN_BACKGROUND; we rely on app opens and the hourly worker where allowed, and rule 5 keeps the line honest. Option (not recommended for v1): add the background permission (Play health declaration change). iPhone: the app pushes on every change/open; HealthKit background delivery later if needed.
+## Moments (v3, Neetish 2026-12-18)
+Take over the line, in this order, before the balance rules:
+1. New personal best today -> "New personal best · longest walk, 12.4 km" (whole day). Tap: share card.
+2. Ready-to-share workout (same rule as the Home share offer: run, or walk >= 30 min) -> "Your 5.2 km run is ready to share", until shared or ~3 h. Tap: share card.
+
+## Freshness (v3: background reading APPROVED by Neetish 2026-12-18 19:27Z)
+- Android: request `android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND` together with the existing Health Connect permissions (HC shows it as an extra switch; user may leave it off). Users who connected HC earlier are asked once after adding the widget, or from Settings. `TelemetrySyncWorker` (hourly) then succeeds while closed and refreshes the widget snapshot. Play Console: declare the permission with reason "keeps your home-screen widget's steps, calories burned and workouts up to date". CI new-permission check must be updated; security checklist note.
+- iPhone: `HKObserverQuery` + `enableBackgroundDelivery` for workouts (immediate) and active energy/steps (hourly), entitlement `com.apple.developer.healthkit.background-delivery`; on wake, recompute snapshot and `WidgetCenter.reloadAllTimelines()`. No user prompt. Not delivered if the app was force-quit.
+- Without the switch, rule: data > 2 h old shows "as of" time, no nudges.
 
 ## Out of scope
 Workout reminders (workouts step 2), new notifications, Lock Screen nudges.
