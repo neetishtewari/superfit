@@ -27,6 +27,11 @@ import java.time.ZoneId
 
 class HealthConnectManager(private val context: Context) {
 
+    companion object {
+        /** Reading while Superfit is closed, so the home-screen widget stays up to date. */
+        const val BACKGROUND_PERMISSION = "android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND"
+    }
+
     val healthConnectClient by lazy {
         try {
             HealthConnectClient.getOrCreate(context)
@@ -50,6 +55,20 @@ class HealthConnectManager(private val context: Context) {
         HealthPermission.getReadPermission(BoneMassRecord::class),
         HealthPermission.getReadPermission(BasalMetabolicRateRecord::class)
     )
+
+    /**
+     * Health Connect lets Superfit read while it's closed (the hourly sync that keeps the widget's
+     * steps, burn and workouts fresh). Asked for next to the other permissions, never required.
+     */
+    suspend fun needsBackgroundPermission(): Boolean {
+        val client = healthConnectClient ?: return false
+        return try {
+            val granted = client.permissionController.getGrantedPermissions()
+            granted.isNotEmpty() && BACKGROUND_PERMISSION !in granted
+        } catch (e: Exception) {
+            false
+        }
+    }
 
     suspend fun hasBodyPermissions(): Boolean {
         val client = healthConnectClient ?: return false

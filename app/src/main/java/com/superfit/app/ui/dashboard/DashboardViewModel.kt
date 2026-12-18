@@ -797,6 +797,7 @@ class DashboardViewModel(
         com.superfit.app.data.ShareCardPrefs.of(appContext).markOfferHandled(workout.merged.primary.id)
         com.superfit.app.data.UsageEvents.shareOffer(if (shared) "shared" else "dismissed", if (com.superfit.app.domain.ShareOffer.isRun(workout)) "run" else "walk")
         shareOfferTrigger.value++
+        viewModelScope.launch { com.superfit.app.widget.WidgetLineRefresher.refresh(appContext) }
     }
 
     /** Settings > Sharing changed which workouts are offered. */
@@ -809,6 +810,8 @@ class DashboardViewModel(
         prefs.bestBaseline = PersonalBests.acknowledge(best, prefs.bestBaseline)
         prefs.bestPodiumSeen = PersonalBests.acknowledgePodium(best, prefs.bestPodiumSeen)
         viewModelScope.launch { runCatching { repository.backUpWorkoutImportSettings() } }
+        com.superfit.app.data.WidgetLineData.saveBest(com.superfit.app.data.userPrefs(appContext), null)
+        viewModelScope.launch { com.superfit.app.widget.WidgetLineRefresher.refresh(appContext) }
     }
 
     /** Keeps the home-screen widget's "kcal left" in step with the dashboard. */
@@ -820,7 +823,19 @@ class DashboardViewModel(
         if (WidgetSnapshotStore.save(appContext, snapshot)) {
             viewModelScope.launch { SuperfitWidget.refresh(appContext) }
         }
+        val prefs = com.superfit.app.data.userPrefs(appContext)
+        com.superfit.app.data.WidgetLineData.saveBaseTarget(prefs, (state.macroTargets.calories - state.workoutTargetKcal).toInt())
+        // Bests are worked out further down this class; early states come before they exist.
+        runCatching { personalBests.value }.getOrNull()?.let { com.superfit.app.data.WidgetLineData.saveBest(prefs, it.toOffer?.title) }
+        // Today's numbers change in bursts (meals, workouts, steps): redo the line once they settle.
+        widgetLineJob?.cancel()
+        widgetLineJob = viewModelScope.launch {
+            kotlinx.coroutines.delay(1500)
+            com.superfit.app.widget.WidgetLineRefresher.refresh(appContext)
+        }
     }
+
+    private var widgetLineJob: kotlinx.coroutines.Job? = null
 
     fun addWater(addMl: Int) {
         viewModelScope.launch {

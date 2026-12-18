@@ -81,6 +81,15 @@ object UsageEvents {
     fun profileEdited() = log("profile_edited")
     fun widgetAdded() = log("widget_added")
 
+    /** The Home card about the widget: [action] shown, add or not_now. */
+    fun widgetTip(action: String) = log("widget_tip", "action" to action)
+
+    /** The onboarding widget step: [choice] added or skipped. */
+    fun onboardingWidget(choice: String) = log("onboarding_widget", "choice" to choice)
+
+    /** A tap on the widget: [what] mic, camera, workout, line or open. */
+    fun widgetTap(what: String) = log("widget_tap", "what" to what)
+
     /** "Invite family and friends" opened the share sheet. */
     fun inviteSent() = log("invite_sent")
 

@@ -8,5 +8,7 @@ enum WidgetKeys {
     static let date = "widget_date"
     static let target = "widget_target"
     static let eaten = "widget_eaten"
+    /// The second line for the rest of today: rows of "fromMillis|ICON|TAP|nudge|text" (WidgetLines.encode).
+    static let lines = "widget_lines"
     static let linkKey = "widget_link_key"
 }

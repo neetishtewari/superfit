@@ -18,6 +18,7 @@ final class WidgetBridge: NSObject, IosWidget {
         if store?.string(forKey: WidgetKeys.linkKey) == nil {
             store?.set(UUID().uuidString, forKey: WidgetKeys.linkKey)
         }
+        refreshPlaced()
     }
 
     func publish(date: String, targetKcal: Int32, eatenKcal: Int32) {
@@ -32,11 +33,43 @@ final class WidgetBridge: NSObject, IosWidget {
         WidgetCenter.shared.reloadAllTimelines()
     }
 
+    func publishLines(lines: String) {
+        guard let store, store.string(forKey: WidgetKeys.lines) != lines else { return }
+        store.set(lines, forKey: WidgetKeys.lines)
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    /// Whether a Superfit widget is placed, as WidgetKit last said (it answers asynchronously).
+    private var placed = false
+
+    func isPlaced() -> Bool {
+        refreshPlaced()
+        return placed
+    }
+
+    /// Asks WidgetKit again; called at start, on each check and when the app comes back.
+    func refreshPlaced() {
+        WidgetCenter.shared.getCurrentConfigurations { [weak self] result in
+            guard case .success(let widgets) = result else { return }
+            DispatchQueue.main.async {
+                guard let self else { return }
+                let now = !widgets.isEmpty
+                // First time seen on the home screen: counted once, like Android's widget_added.
+                if now && !self.placed && self.store?.bool(forKey: "widget_added_reported") != true {
+                    self.store?.set(true, forKey: "widget_added_reported")
+                    UsageEvents.shared.widgetAdded()
+                }
+                self.placed = now
+            }
+        }
+    }
+
     func clear() {
         guard let store, store.string(forKey: WidgetKeys.date) != nil else { return }
         store.removeObject(forKey: WidgetKeys.date)
         store.removeObject(forKey: WidgetKeys.target)
         store.removeObject(forKey: WidgetKeys.eaten)
+        store.removeObject(forKey: WidgetKeys.lines)
         WidgetCenter.shared.reloadAllTimelines()
     }
 
@@ -51,6 +84,8 @@ final class WidgetBridge: NSObject, IosWidget {
         switch url.host {
         case "voice": IosLaunch.shared.voice()
         case "camera": IosLaunch.shared.camera()
+        case "workout": IosLaunch.shared.workout()
+        case "activity": IosLaunch.shared.activity()
         default: break
         }
         return true

@@ -57,13 +57,18 @@ class SuperfitWidget : GlanceAppWidget() {
             // Read inside the composition so a running widget session redraws when the snapshot changes.
             val snapshot by remember { snapshotChanges(context) }
                 .collectAsState(initial = WidgetSnapshotStore.load(context))
-            WidgetContent(context, widgetText(snapshot, LocalDate.now().toString()), hasCamera)
+            val today = LocalDate.now().toString()
+            // The second line for now; none before the app has written today's (or with no numbers yet).
+            val line = snapshot?.let { com.superfit.app.domain.WidgetLines.at(WidgetSnapshotStore.loadLines(context), System.currentTimeMillis()) }
+            WidgetContent(context, widgetText(snapshot, today), line, hasCamera)
         }
     }
 
     companion object {
         const val ACTION_VOICE_LOG = "com.superfit.app.ACTION_VOICE_LOG"
         const val ACTION_PHOTO_LOG = "com.superfit.app.ACTION_PHOTO_LOG"
+        const val ACTION_WORKOUT_LOG = "com.superfit.app.ACTION_WORKOUT_LOG"
+        const val ACTION_ACTIVITY = "com.superfit.app.ACTION_WIDGET_ACTIVITY"
 
         /** Redraws every placed Superfit widget with the latest snapshot. */
         suspend fun refresh(context: Context) {
@@ -94,9 +99,11 @@ class SuperfitWidgetReceiver : GlanceAppWidgetReceiver() {
 
 private val TextPrimary = ColorProvider(Color.White)
 private val TextSecondary = ColorProvider(Color(0xFFB4B4C8))
+private val LineText = ColorProvider(Color(0xFFE8E8F0))
+private val LineNudge = ColorProvider(Color(0xFF9FF0CF))
 
 @Composable
-private fun WidgetContent(context: Context, text: WidgetText, hasCamera: Boolean) {
+private fun WidgetContent(context: Context, text: WidgetText, line: com.superfit.app.domain.WidgetLine?, hasCamera: Boolean) {
     Row(
         modifier = GlanceModifier
             .fillMaxSize()
@@ -105,7 +112,10 @@ private fun WidgetContent(context: Context, text: WidgetText, hasCamera: Boolean
             .clickable(actionStartActivity(openIntent(context, null))),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        val narrow = LocalSize.current.width < 250.dp
+        val size = LocalSize.current
+        val narrow = size.width < 250.dp
+        // Wide enough (4 cells): a third button to log a workout.
+        val workoutButton = size.width >= 300.dp
         Column(modifier = GlanceModifier.defaultWeight()) {
             when {
                 text.subline == null -> Text(
@@ -113,6 +123,14 @@ private fun WidgetContent(context: Context, text: WidgetText, hasCamera: Boolean
                     style = TextStyle(color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold),
                     maxLines = 2
                 )
+                line != null -> {
+                    Text(
+                        text = text.headline,
+                        style = TextStyle(color = TextPrimary, fontSize = if (narrow) 16.sp else 18.sp, fontWeight = FontWeight.Bold),
+                        maxLines = 1
+                    )
+                    MoveLine(context, line, maxLines = if (size.height >= 100.dp) 3 else 2)
+                }
                 narrow -> {
                     // "1,240" on its own line, "kcal left" under it.
                     Text(
@@ -142,6 +160,34 @@ private fun WidgetContent(context: Context, text: WidgetText, hasCamera: Boolean
             Spacer(modifier = GlanceModifier.width(8.dp))
             RoundButton(context, R.drawable.ic_widget_camera, "Log with camera", SuperfitWidget.ACTION_PHOTO_LOG)
         }
+        if (workoutButton) {
+            Spacer(modifier = GlanceModifier.width(8.dp))
+            RoundButton(context, R.drawable.ic_widget_workout, "Log a workout", SuperfitWidget.ACTION_WORKOUT_LOG)
+        }
+    }
+}
+
+/** Today against a good day, or a moment to share; a tap opens the Activity side (or the workout logger). */
+@Composable
+private fun MoveLine(context: Context, line: com.superfit.app.domain.WidgetLine, maxLines: Int) {
+    val icon = when (line.icon) {
+        com.superfit.app.domain.WidgetIcon.DONE -> R.drawable.ic_widget_line_done
+        com.superfit.app.domain.WidgetIcon.WALK -> R.drawable.ic_widget_line_walk
+        com.superfit.app.domain.WidgetIcon.WORKOUT -> R.drawable.ic_widget_line_workout
+        com.superfit.app.domain.WidgetIcon.TIME -> R.drawable.ic_widget_line_time
+    }
+    val action = if (line.tap == com.superfit.app.domain.WidgetTap.WORKOUT_LOG) SuperfitWidget.ACTION_WORKOUT_LOG else SuperfitWidget.ACTION_ACTIVITY
+    Row(
+        modifier = GlanceModifier.padding(top = 2.dp).clickable(actionStartActivity(openIntent(context, action))),
+        verticalAlignment = Alignment.Top
+    ) {
+        Image(provider = ImageProvider(icon), contentDescription = null, modifier = GlanceModifier.size(14.dp).padding(top = 1.dp))
+        Spacer(modifier = GlanceModifier.width(4.dp))
+        Text(
+            text = line.text,
+            style = TextStyle(color = if (line.nudge) LineNudge else LineText, fontSize = 12.sp),
+            maxLines = maxLines
+        )
     }
 }
 

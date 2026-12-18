@@ -64,9 +64,12 @@ object HealthSync {
     /** Asked before something new was read: what was allowed keeps coming in until the new sheet is answered. */
     val EARLIER_KEYS = listOf("health_access_asked", "health_access_asked_v2", "health_access_asked_v3")
 
-    suspend fun sync(source: HealthSource, store: HealthStore, today: LocalDate) {
+    /** Returns whether today's steps and calories were read (the widget shows how fresh they are). */
+    suspend fun sync(source: HealthSource, store: HealthStore, today: LocalDate): Boolean {
+        var todayRead = false
         for (date in listOf(today, today.minus(DatePeriod(days = 1)))) {
             read { source.readActivity(date) }
+                ?.also { if (date == today) todayRead = true }
                 ?.takeIf { it.steps > 0 || it.activeCalories > 0 }
                 ?.takeIf { it != store.activity(it.date) }
                 ?.let { store.saveActivity(it) }
@@ -75,6 +78,7 @@ object HealthSync {
                 ?.takeIf { it != store.sleep(it.date) }
                 ?.let { store.saveSleep(it) }
         }
+        return todayRead
     }
 
     private suspend fun <T> read(block: suspend () -> T?): T? = try {

@@ -60,8 +60,8 @@ private const val STEP_HEALTH = 1
 private const val STEP_ABOUT_YOU = 2
 private const val STEP_GOAL = 3
 private const val STEP_COACH = 4
-private const val STEP_ALL_SET = 5
-private const val STEP_COUNT = 6
+private const val STEP_WIDGET = 5
+private const val STEP_ALL_SET = 6
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -78,6 +78,8 @@ fun OnboardingScreen(
     onBack: (() -> Unit)? = null,
     /** Reads the steps aloud; null hides the speaker button. */
     voiceGuide: OnboardingVoiceGuide? = null,
+    /** Adding the home-screen widget; null (or one already placed) skips that step. */
+    widgetSetup: com.superfit.app.ui.widget.WidgetSetup? = null,
     modifier: Modifier = Modifier
 ) {
     val uiState by model.uiState.collectAsState()
@@ -85,6 +87,10 @@ fun OnboardingScreen(
     val healthName = model.health?.appName?.takeIf { onConnectHealth != null }
 
     var currentStep by rememberSaveable { mutableIntStateOf(STEP_WELCOME) }
+    val showWidgetStep = remember(widgetSetup) { widgetSetup != null && !widgetSetup.isPlaced() }
+    val stepCount = if (showWidgetStep) 7 else 6
+    // The step number shown: without the widget step, "All set" is still the last one.
+    val shownStep = if (!showWidgetStep && currentStep == STEP_ALL_SET) STEP_WIDGET else currentStep
     // Supportive starts selected: Roast me is there for people who pick it themselves.
     var coachStyle by remember {
         mutableStateOf(if (CoachStyleStore.hasChosen(prefs)) CoachStyle.current else CoachStyle.SUPPORTIVE)
@@ -101,6 +107,7 @@ fun OnboardingScreen(
             STEP_ABOUT_YOU to "Now a few things about you, so we can work out how many calories your body burns at rest.",
             STEP_GOAL to "Pick your goal, and how active a normal week is. We'll set your daily calories and protein from this.",
             STEP_COACH to "Pick how your AI coach talks to you. Supportive, straight talk, or roast me. Same advice, different voice.",
+            STEP_WIDGET to "Put Superfit on your home screen, to see calories left and log in one tap. Or tap Maybe later.",
             STEP_ALL_SET to "You're all set. Here's your daily plan. Tap Start using Superfit, and log your first meal."
         )
     }
@@ -127,7 +134,11 @@ fun OnboardingScreen(
 
     fun goBack() {
         aboutYouErrors = AboutYouErrors()
-        currentStep = if (currentStep == STEP_ABOUT_YOU && healthName == null) STEP_WELCOME else currentStep - 1
+        currentStep = when {
+            currentStep == STEP_ABOUT_YOU && healthName == null -> STEP_WELCOME
+            currentStep == STEP_ALL_SET && !showWidgetStep -> STEP_COACH
+            else -> currentStep - 1
+        }
     }
 
     Box(
@@ -158,7 +169,7 @@ fun OnboardingScreen(
                     }
                 }
                 Text(
-                    text = "Step ${currentStep + 1} of $STEP_COUNT",
+                    text = "Step ${shownStep + 1} of $stepCount",
                     style = MaterialTheme.typography.labelLarge,
                     color = colors.textSecondary,
                     modifier = Modifier.weight(1f),
@@ -189,13 +200,13 @@ fun OnboardingScreen(
                     .padding(horizontal = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                repeat(STEP_COUNT) { i ->
+                repeat(stepCount) { i ->
                     Box(
                         modifier = Modifier
                             .weight(1f)
                             .height(4.dp)
                             .clip(RoundedCornerShape(2.dp))
-                            .background(if (i <= currentStep) NeonMint else colors.fieldBg)
+                            .background(if (i <= shownStep) NeonMint else colors.fieldBg)
                     )
                 }
             }
@@ -258,9 +269,19 @@ fun OnboardingScreen(
                             onSelect = { coachStyle = it },
                             onNext = {
                                 CoachStyleStore.save(prefs, coachStyle)
-                                currentStep = STEP_ALL_SET
+                                currentStep = if (showWidgetStep) STEP_WIDGET else STEP_ALL_SET
                             }
                         )
+                        STEP_WIDGET -> widgetSetup?.let { setup ->
+                            com.superfit.app.ui.widget.WidgetOnboardingStep(
+                                targetKcal = uiState.plan().targets.calories.toInt(),
+                                setup = setup,
+                                onNext = { added ->
+                                    if (added) com.superfit.app.data.WidgetTip.added(prefs)
+                                    currentStep = STEP_ALL_SET
+                                }
+                            )
+                        }
                         STEP_ALL_SET -> OnboardingSummaryStep(
                             uiState = uiState,
                             healthName = healthName,

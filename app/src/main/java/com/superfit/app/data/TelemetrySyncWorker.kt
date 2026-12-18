@@ -24,7 +24,10 @@ class TelemetrySyncWorker(
 
             // Sync today's activity telemetry
             // A failed read returns null; skip it rather than overwrite today's steps with 0.
-            healthConnectManager.readDailyTelemetry(today)?.let { telemetryDao.insertActivity(it) }
+            healthConnectManager.readDailyTelemetry(today)?.let {
+                telemetryDao.insertActivity(it)
+                WidgetLineData.markHealthRead(userPrefs(applicationContext))
+            }
 
             // Sync yesterday's activity telemetry to ensure final values are captured
             val yesterday = today.minusDays(1)
@@ -49,6 +52,9 @@ class TelemetrySyncWorker(
             if (workoutPrefs.enabled && client != null) {
                 WorkoutImporter.import(client, database.importedWorkoutDao(), workoutPrefs)
             }
+
+            // Fresh steps, burn and workouts: the widget's second line follows without the app open.
+            com.superfit.app.widget.WidgetLineRefresher.refresh(applicationContext)
 
             return Result.success()
         } catch (e: Exception) {

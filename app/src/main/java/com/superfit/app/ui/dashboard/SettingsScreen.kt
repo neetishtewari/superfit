@@ -141,6 +141,100 @@ fun SettingsScreen(
                 )
             }
 
+            // Home-screen widget (hidden where the launcher can't add one from an app)
+            if (canPinWidget) {
+                SettingsGroupLabel("Get more from Superfit")
+                // After a tap, wait for the launcher to place it so a second tap doesn't add a second widget.
+                var widgetRequested by remember { mutableStateOf(false) }
+                LaunchedEffect(widgetRequested) {
+                    if (widgetRequested) {
+                        repeat(60) {
+                            kotlinx.coroutines.delay(1000)
+                            if (WidgetPin.isPlaced(context)) {
+                                widgetPlaced = true
+                                widgetRequested = false
+                                return@LaunchedEffect
+                            }
+                        }
+                        widgetRequested = false
+                    }
+                }
+                // The add-widget box covers the app; when the person comes back without adding
+                // it (they cancelled), stop waiting so the row doesn't keep saying "Tap Add".
+                val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+                val scope = rememberCoroutineScope()
+                DisposableEffect(lifecycleOwner, widgetRequested) {
+                    var leftApp = false
+                    val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+                        if (!widgetRequested) return@LifecycleEventObserver
+                        if (event == androidx.lifecycle.Lifecycle.Event.ON_PAUSE) leftApp = true
+                        if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME && leftApp) {
+                            scope.launch {
+                                kotlinx.coroutines.delay(1500)
+                                if (WidgetPin.isPlaced(context)) widgetPlaced = true
+                                widgetRequested = false
+                            }
+                        }
+                    }
+                    lifecycleOwner.lifecycle.addObserver(observer)
+                    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+                }
+                Card(
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = SuperfitTheme.colors.cardBg),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, SuperfitTheme.colors.glassBorder, RoundedCornerShape(20.dp))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Home-screen widget",
+                                fontWeight = FontWeight.Bold,
+                                color = SuperfitTheme.colors.textPrimary,
+                                fontSize = 14.sp
+                            )
+                            Text(
+                                text = when {
+                                    widgetPlaced -> "On your home screen."
+                                    widgetRequested -> "Tap Add on the box that pops up."
+                                    else -> "Calories left, today vs a good day, and one-tap mic and camera."
+                                },
+                                fontSize = 12.sp,
+                                color = SuperfitTheme.colors.textSecondary
+                            )
+                        }
+                        if (widgetPlaced) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Icon(Icons.Default.Check, contentDescription = null, tint = NeonMint, modifier = Modifier.size(18.dp))
+                                Text(text = "Added", fontWeight = FontWeight.Bold, color = NeonMint, fontSize = 13.sp)
+                            }
+                        } else {
+                            Button(
+                                onClick = {
+                                    widgetRequested = true
+                                    if (!WidgetPin.requestPin(context)) {
+                                        widgetRequested = false
+                                        Toast.makeText(context, "Your phone couldn't add it. Long-press your home screen, tap Widgets, and find Superfit.", Toast.LENGTH_LONG).show()
+                                    }
+                                },
+                                enabled = !widgetRequested,
+                                colors = ButtonDefaults.buttonColors(containerColor = NeonMint, contentColor = Color.White),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Text("Add", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+
             SettingsGroupLabel("Health data")
             // SECTION 2: Google Health Connect
             Card(
@@ -208,7 +302,7 @@ fun SettingsScreen(
                                 if (hasHealthConnectPermissions) {
                                     com.superfit.app.ui.openHealthConnectSettings(context)
                                 } else {
-                                    com.superfit.app.ui.launchHealthConnectPermissions(context, requestPermissionsLauncher, viewModel.healthConnectManager.permissions + viewModel.healthConnectManager.bodyPermissions)
+                                    com.superfit.app.ui.launchHealthConnectPermissions(context, requestPermissionsLauncher, viewModel.healthConnectManager.permissions + viewModel.healthConnectManager.bodyPermissions + com.superfit.app.data.HealthConnectManager.BACKGROUND_PERMISSION)
                                 }
                             },
                             colors = ButtonDefaults.buttonColors(
@@ -456,99 +550,6 @@ fun SettingsScreen(
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold
                             )
-                        }
-                    }
-                }
-            }
-
-            // Home-screen widget (hidden where the launcher can't add one from an app)
-            if (canPinWidget) {
-                // After a tap, wait for the launcher to place it so a second tap doesn't add a second widget.
-                var widgetRequested by remember { mutableStateOf(false) }
-                LaunchedEffect(widgetRequested) {
-                    if (widgetRequested) {
-                        repeat(60) {
-                            kotlinx.coroutines.delay(1000)
-                            if (WidgetPin.isPlaced(context)) {
-                                widgetPlaced = true
-                                widgetRequested = false
-                                return@LaunchedEffect
-                            }
-                        }
-                        widgetRequested = false
-                    }
-                }
-                // The add-widget box covers the app; when the person comes back without adding
-                // it (they cancelled), stop waiting so the row doesn't keep saying "Tap Add".
-                val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-                val scope = rememberCoroutineScope()
-                DisposableEffect(lifecycleOwner, widgetRequested) {
-                    var leftApp = false
-                    val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-                        if (!widgetRequested) return@LifecycleEventObserver
-                        if (event == androidx.lifecycle.Lifecycle.Event.ON_PAUSE) leftApp = true
-                        if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME && leftApp) {
-                            scope.launch {
-                                kotlinx.coroutines.delay(1500)
-                                if (WidgetPin.isPlaced(context)) widgetPlaced = true
-                                widgetRequested = false
-                            }
-                        }
-                    }
-                    lifecycleOwner.lifecycle.addObserver(observer)
-                    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-                }
-                Card(
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = SuperfitTheme.colors.cardBg),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(1.dp, SuperfitTheme.colors.glassBorder, RoundedCornerShape(20.dp))
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Home-screen widget",
-                                fontWeight = FontWeight.Bold,
-                                color = SuperfitTheme.colors.textPrimary,
-                                fontSize = 14.sp
-                            )
-                            Text(
-                                text = when {
-                                    widgetPlaced -> "On your home screen."
-                                    widgetRequested -> "Tap Add on the box that pops up."
-                                    else -> "Calories left, plus mic and camera buttons to log in seconds."
-                                },
-                                fontSize = 12.sp,
-                                color = SuperfitTheme.colors.textSecondary
-                            )
-                        }
-                        if (widgetPlaced) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Icon(Icons.Default.Check, contentDescription = null, tint = NeonMint, modifier = Modifier.size(18.dp))
-                                Text(text = "Added", fontWeight = FontWeight.Bold, color = NeonMint, fontSize = 13.sp)
-                            }
-                        } else {
-                            Button(
-                                onClick = {
-                                    widgetRequested = true
-                                    if (!WidgetPin.requestPin(context)) {
-                                        widgetRequested = false
-                                        Toast.makeText(context, "Your phone couldn't add it. Long-press your home screen, tap Widgets, and find Superfit.", Toast.LENGTH_LONG).show()
-                                    }
-                                },
-                                enabled = !widgetRequested,
-                                colors = ButtonDefaults.buttonColors(containerColor = NeonMint, contentColor = Color.White),
-                                shape = RoundedCornerShape(12.dp)
-                            ) {
-                                Text("Add", fontWeight = FontWeight.Bold)
-                            }
                         }
                     }
                 }

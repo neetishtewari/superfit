@@ -100,7 +100,10 @@ fun DashboardScreen(
     onVoiceLogTriggeredHandled: () -> Unit = {},
     onFavoritesLogTriggeredHandled: () -> Unit = {},
     triggerPhotoLog: Boolean = false,
-    onPhotoLogTriggeredHandled: () -> Unit = {}
+    onPhotoLogTriggeredHandled: () -> Unit = {},
+    /** The widget's second line or workout button: "ACTIVITY", or "WORKOUT" to open the workout logger too. */
+    triggerWidgetSide: String? = null,
+    onWidgetSideHandled: () -> Unit = {}
 ) {
     val dashboardState by viewModel.dashboardState.collectAsState()
     val parsingState by viewModel.parsingState.collectAsState()
@@ -335,6 +338,16 @@ fun DashboardScreen(
         }
     }
 
+    // The widget's second line or workout button: the Activity side, with the workout logger for WORKOUT
+    var openWorkoutLogger by remember { mutableStateOf(false) }
+    LaunchedEffect(triggerWidgetSide) {
+        if (triggerWidgetSide != null) {
+            logType = "WORKOUT"
+            if (triggerWidgetSide == "WORKOUT") openWorkoutLogger = true
+            onWidgetSideHandled()
+        }
+    }
+
     // Trigger voice log from notifications and the widget mic
     LaunchedEffect(triggerVoiceLog) {
         if (triggerVoiceLog) {
@@ -501,6 +514,8 @@ fun DashboardScreen(
                         // Voice Quick Log Card (MEAL / WORKOUT tab switcher)
                         val isProcessing = parsingState is ParsingState.Loading || workoutParsingState is ParsingState.Loading
                         VoiceQuickLogCard(
+                            openWorkoutLogger = openWorkoutLogger,
+                            onWorkoutLoggerOpened = { openWorkoutLogger = false },
                             logType = logType,
                             isListening = isListening,
                             isProcessing = isProcessing,
@@ -576,18 +591,62 @@ fun DashboardScreen(
                                 StepGoalRaisedNote(goal = goal, onDismiss = viewModel::dismissStepGoalNote)
                             }
 
-                            // One-time tip offering the home-screen widget
-                            val widgetTipEligible = remember(state.totalMealsLogged) {
-                                WidgetPin.shouldShowTip(context, state.totalMealsLogged)
+                            // Offers the home-screen widget on a day with a meal (see WidgetTip for when)
+                            val widgetPrefs = remember { com.superfit.app.data.userPrefs(context) }
+                            val widgetTipEligible = remember(state.mealDaysLogged, state.nutritionList.isNotEmpty()) {
+                                com.superfit.app.data.WidgetTip.shouldShow(
+                                    prefs = widgetPrefs,
+                                    mealDays = state.mealDaysLogged,
+                                    mealToday = state.nutritionList.isNotEmpty(),
+                                    placed = WidgetPin.isPlaced(context),
+                                    nowMillis = System.currentTimeMillis()
+                                )
+                            }
+                            var showWidgetGuide by remember { mutableStateOf(false) }
+                            // Once the widget is on the home screen, ask Health Connect (once) to let
+                            // Superfit read while closed, so the widget's numbers stay fresh.
+                            var askBackgroundAfterPin by remember { mutableStateOf(false) }
+                            LaunchedEffect(askBackgroundAfterPin) {
+                                if (!askBackgroundAfterPin) return@LaunchedEffect
+                                repeat(60) {
+                                    kotlinx.coroutines.delay(1000)
+                                    if (WidgetPin.isPlaced(context)) {
+                                        if (viewModel.healthConnectManager.needsBackgroundPermission()) {
+                                            requestPermissionsLauncher.launch(setOf(com.superfit.app.data.HealthConnectManager.BACKGROUND_PERMISSION))
+                                        }
+                                        askBackgroundAfterPin = false
+                                        return@LaunchedEffect
+                                    }
+                                }
+                                askBackgroundAfterPin = false
                             }
                             if (widgetTipEligible && !widgetTipHidden) {
+                                val canPin = remember { WidgetPin.canPin(context) }
                                 WidgetTipCard(
+                                    addLabel = if (canPin) "Add" else "Show me how",
                                     onAdd = {
-                                        WidgetPin.requestPin(context)
-                                        widgetTipHidden = true
+                                        if (canPin && WidgetPin.requestPin(context)) {
+                                            com.superfit.app.data.WidgetTip.added(widgetPrefs)
+                                            widgetTipHidden = true
+                                            askBackgroundAfterPin = true
+                                        } else {
+                                            showWidgetGuide = true
+                                        }
                                     },
                                     onNotNow = {
-                                        WidgetPin.dismissTip(context)
+                                        com.superfit.app.data.WidgetTip.notNow(widgetPrefs, System.currentTimeMillis())
+                                        widgetTipHidden = true
+                                    }
+                                )
+                            }
+                            if (showWidgetGuide) {
+                                val setup = remember { com.superfit.app.widget.AndroidWidgetSetup(context.applicationContext) }
+                                com.superfit.app.ui.widget.WidgetGuideSheet(
+                                    setup = setup,
+                                    onDismiss = { showWidgetGuide = false },
+                                    onAdded = {
+                                        com.superfit.app.data.WidgetTip.added(widgetPrefs)
+                                        showWidgetGuide = false
                                         widgetTipHidden = true
                                     }
                                 )

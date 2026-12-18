@@ -181,8 +181,16 @@ object WidgetLines {
         return out
     }
 
-    /** The entry showing at [nowMillis], or null before the first (a new day: the app hasn't written one yet). */
-    fun at(schedule: List<TimedWidgetLine>, nowMillis: Long): WidgetLine? = schedule.lastOrNull { it.fromMillis <= nowMillis }?.line
+    /**
+     * The entry showing at [nowMillis]; null before the first, or when the schedule is from another
+     * day (after midnight, until the app or the background refresh writes today's).
+     */
+    fun at(schedule: List<TimedWidgetLine>, nowMillis: Long, zone: TimeZone = TimeZone.currentSystemDefault()): WidgetLine? {
+        val first = schedule.firstOrNull() ?: return null
+        val day = Instant.fromEpochMilliseconds(nowMillis).toLocalDateTime(zone).date
+        if (Instant.fromEpochMilliseconds(first.fromMillis).toLocalDateTime(zone).date != day) return null
+        return schedule.lastOrNull { it.fromMillis <= nowMillis }?.line
+    }
 
     /** Moments: a new personal best for the rest of today, then a workout ready to share for ~3 hours after it ends. */
     fun moments(bestLabel: String?, share: Pair<String, Long>?, nowMillis: Long, zone: TimeZone): List<WidgetMoment> {

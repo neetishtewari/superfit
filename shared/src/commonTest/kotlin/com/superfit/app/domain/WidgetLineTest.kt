@@ -147,9 +147,9 @@ class WidgetLineTest {
         assertEquals("New personal best · longest walk", moments.first().line.text)
         val shareOnly = WidgetLines.moments(null, "5.2 km run" to at(8), now, zone)
         val schedule = WidgetLines.schedule(balance(burned = 320), shareOnly, now, zone)
-        assertEquals("Your 5.2 km run is ready to share", WidgetLines.at(schedule, at(10, 59))?.text)
+        assertEquals("Your 5.2 km run is ready to share", WidgetLines.at(schedule, at(10, 59), zone)?.text)
         // Three hours after the run ended (11:00), the balance line is back.
-        assertEquals("In balance · 320 kcal burned, like a good day", WidgetLines.at(schedule, at(11, 0))?.text)
+        assertEquals("In balance · 320 kcal burned, like a good day", WidgetLines.at(schedule, at(11, 0), zone)?.text)
     }
 
     @Test
@@ -158,6 +158,8 @@ class WidgetLineTest {
         assertEquals(at(9, 10), schedule.first().fromMillis)
         assertTrue(schedule.all { it.fromMillis < at(23, 59) + 60_000 })
         assertEquals(schedule, WidgetLines.decode(WidgetLines.encode(schedule)))
-        assertNull(WidgetLines.at(schedule, at(9, 0)))
+        assertNull(WidgetLines.at(schedule, at(9, 0), zone))
+        // Tomorrow: yesterday's lines are not shown.
+        assertNull(WidgetLines.at(schedule, at(9, 0) + 24 * 3_600_000L, zone))
     }
 }

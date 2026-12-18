@@ -70,6 +70,8 @@ targets:
         # weight, body fat, lean mass).
         com.apple.developer.healthkit: true
         com.apple.developer.healthkit.access: []
+        # Apple Health wakes the app for new steps, calories and workouts (keeps the widget fresh).
+        com.apple.developer.healthkit.background-delivery: true
         # Shared with the widget only: today's calorie numbers and the widget's link key.
         com.apple.security.application-groups: [group.com.superfit.aifitness]
     info:

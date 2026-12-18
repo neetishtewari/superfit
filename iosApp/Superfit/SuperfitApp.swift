@@ -14,6 +14,8 @@ struct SuperfitApp: App {
         RemoteConfigBridge.loadAiModels()
         // Reminder taps are handled from the first moment, even when the tap opened the app.
         _ = ReminderBridge.shared
+        // Apple Health wakes the app for new steps, calories and workouts, so the widget stays fresh.
+        WidgetHealthWatcher.shared.start()
     }
 
     var body: some Scene {

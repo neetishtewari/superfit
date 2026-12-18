@@ -36,7 +36,8 @@ object WidgetFacts {
         workouts: List<WorkoutEntryEntity>,
         imported: List<ImportedWorkoutEntity>,
         activityAsOfMillis: Long?,
-        best: PersonalBest?,
+        /** Today's new personal best ("Longest walk"), while Home still offers it. */
+        bestTitle: String?,
         shareOffer: WorkoutView?
     ): List<TimedWidgetLine> {
         val today = dayOf(nowMillis, zone)
@@ -56,7 +57,7 @@ object WidgetFacts {
             anyActivity = hasHealth || workoutDates.isNotEmpty()
         )
         val moments = WidgetLines.moments(
-            bestLabel = best?.title?.replaceFirstChar { it.lowercase() },
+            bestLabel = bestTitle?.replaceFirstChar { it.lowercase() },
             share = shareOffer?.let { shareWhat(it) to it.merged.primary.endTime },
             nowMillis = nowMillis,
             zone = zone

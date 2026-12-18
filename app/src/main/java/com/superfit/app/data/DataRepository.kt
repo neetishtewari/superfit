@@ -69,6 +69,7 @@ class DataRepository(
             if (WidgetSnapshotStore.updateEaten(context, today.toString(), eaten.toInt())) {
                 SuperfitWidget.refresh(context)
             }
+            com.superfit.app.widget.WidgetLineRefresher.refresh(context)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -86,7 +87,10 @@ class DataRepository(
                 // Separate sync steps to support partial permissions gracefully
                 try {
                     val activity = healthConnectManager.readDailyTelemetry(date)
-                    if (activity != null) log.saveActivity(activity)
+                    if (activity != null) {
+                        log.saveActivity(activity)
+                        if (date == LocalDate.now()) WidgetLineData.markHealthRead(userPrefs(context))
+                    }
                 } catch (e: Exception) {
                     e.printStackTrace()
                 }

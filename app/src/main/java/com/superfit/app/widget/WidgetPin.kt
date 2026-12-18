@@ -3,13 +3,9 @@ package com.superfit.app.widget
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
-import com.superfit.app.data.getUserSharedPrefs
 
-/** Asks Android to place the Superfit widget, and remembers whether the Home tip was dismissed. */
+/** Asks Android to place the Superfit widget. When Home offers it is WidgetTip's (shared) job. */
 object WidgetPin {
-    private const val KEY_TIP_DISMISSED = "widget_tip_dismissed"
-    const val TIP_MIN_MEALS = 3
-
     private fun provider(context: Context) = ComponentName(context, SuperfitWidgetReceiver::class.java)
 
     /** False on launchers that can't add a widget from inside an app. */
@@ -24,14 +20,4 @@ object WidgetPin {
         runCatching {
             AppWidgetManager.getInstance(context).requestPinAppWidget(provider(context), null, null)
         }.getOrDefault(false)
-
-    fun isTipDismissed(context: Context): Boolean =
-        getUserSharedPrefs(context).getBoolean(KEY_TIP_DISMISSED, false)
-
-    fun dismissTip(context: Context) {
-        getUserSharedPrefs(context).edit().putBoolean(KEY_TIP_DISMISSED, true).apply()
-    }
-
-    fun shouldShowTip(context: Context, mealsLogged: Int): Boolean =
-        mealsLogged >= TIP_MIN_MEALS && !isTipDismissed(context) && canPin(context) && !isPlaced(context)
 }

@@ -32,6 +32,9 @@ class MainActivity : ComponentActivity() {
     private val triggerVoiceLog = MutableStateFlow(false)
     private val triggerFavoritesLog = MutableStateFlow(false)
     private val triggerPhotoLog = MutableStateFlow(false)
+
+    // The widget's second line or workout button: Today's Activity side ("ACTIVITY"), with the workout logger ("WORKOUT").
+    private val triggerWidgetSide = MutableStateFlow<String?>(null)
     private val openRecap = MutableStateFlow<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -79,6 +82,7 @@ class MainActivity : ComponentActivity() {
                         val triggerVoice by triggerVoiceLog.collectAsState()
                         val triggerFavs by triggerFavoritesLog.collectAsState()
                         val triggerPhoto by triggerPhotoLog.collectAsState()
+                        val widgetSide by triggerWidgetSide.collectAsState()
                         val recapMonth by openRecap.collectAsState()
                         MainNavigation(
                             healthConnectManager = healthConnectManager,
@@ -89,6 +93,8 @@ class MainActivity : ComponentActivity() {
                             onVoiceLogTriggeredHandled = { triggerVoiceLog.value = false },
                             onFavoritesLogTriggeredHandled = { triggerFavoritesLog.value = false },
                             onPhotoLogTriggeredHandled = { triggerPhotoLog.value = false },
+                            triggerWidgetSide = widgetSide,
+                            onWidgetSideHandled = { triggerWidgetSide.value = null },
                             openRecapMonth = recapMonth,
                             onOpenRecapHandled = { openRecap.value = null }
                         )
@@ -110,6 +116,12 @@ class MainActivity : ComponentActivity() {
             triggerFavoritesLog.value = true
         } else if (intent?.action == "com.superfit.app.ACTION_PHOTO_LOG") {
             triggerPhotoLog.value = true
+        } else if (intent?.action == com.superfit.app.widget.SuperfitWidget.ACTION_WORKOUT_LOG) {
+            triggerWidgetSide.value = "WORKOUT"
+            com.superfit.app.data.UsageEvents.widgetTap("workout")
+        } else if (intent?.action == com.superfit.app.widget.SuperfitWidget.ACTION_ACTIVITY) {
+            triggerWidgetSide.value = "ACTIVITY"
+            com.superfit.app.data.UsageEvents.widgetTap("line")
         } else if (intent?.action == com.superfit.app.data.RecapNotificationWorker.ACTION_OPEN_RECAP) {
             openRecap.value = intent.getStringExtra(com.superfit.app.data.RecapNotificationWorker.EXTRA_MONTH)
         }
