@@ -510,6 +510,7 @@ class TodayModel(
      * The home-screen widget's second line for the rest of today (WidgetLines.encode), from what's
      * saved now: today's burn and food against a good day, a new best or a workout to share.
      */
+
     /**
      * Apple Health has new steps, calories or a workout while Superfit is in the background: read
      * them, then the widget's second line. Null when Today hasn't loaded or health isn't connected.
