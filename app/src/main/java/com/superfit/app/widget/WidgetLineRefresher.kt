@@ -7,6 +7,7 @@ import com.superfit.app.data.ImportedWorkouts
 import com.superfit.app.data.ShareCardPrefs
 import com.superfit.app.data.WidgetLineData
 import com.superfit.app.data.WorkoutImportPrefs
+import com.superfit.app.data.of
 import com.superfit.app.data.userPrefs
 import com.superfit.app.domain.PhysiologyEngine
 import com.superfit.app.domain.ShareOffer
