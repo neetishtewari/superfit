@@ -17,17 +17,18 @@ The widget shows only calories left plus mic/camera.
 4. **Recap setup list**: iPhone gets the widget item too.
 5. **Events** (anonymous, existing App interactions category): `widget_tip_shown`, `widget_tip_add`, `widget_tip_not_now`, `onboarding_widget` (added/skipped), `widget_tap` (mic/camera/workout/line/open), `widget_added` on iPhone (first configuration seen).
 
-## Part 2: widget move line
-Snapshot gains `moveMinutes`, `steps`, `stepGoal`, `activityAsOf` (time of the health read), `workoutsToday` (count, minutes, first name), `usualWorkout` (name + usual hour for today's weekday, or null). Written where calories are saved today, plus `TelemetrySyncWorker` and after any workout log/edit/delete. iPhone mirrors the keys in `WidgetKeys`.
+## Part 2: widget balance line (v2, Neetish 2026-12-18: no workout names; compare with a good day)
+Snapshot gains `activeKcal` (steps + workouts burned so far, same number as Today), `goodDayBurn`, `weightKg`, `usualWorkoutDay` (bool), `activityAsOf` (time of the health read). Written where calories are saved today, plus `TelemetrySyncWorker` and after any workout change. iPhone mirrors the keys in `WidgetKeys`.
 
-Line rules, first match wins (pure shared function `widgetMoveLine(snapshot, now)`, unit tested):
-1. Workout today -> "Push day done · 42 min" / "2 workouts · 75 min" (check_circle). Tap: Activity.
-2. Usual workout day (>= 2 of last 4 same weekdays), now >= usual hour + 1 h, within 10:00-21:00, none today -> "Push day today? Tap to log" (fitness_center). Tap: workout logger with that workout.
-3. 13:00-20:00, activity data < 2 h old, steps < 40% of personal step goal -> "2,140 steps · a 10 min walk adds ~1,000" (directions_walk). Tap: Activity.
-4. Fresh data -> "38 min moved · 6,200 steps" (same Move time as the Today tile).
-5. Data > 2 h old -> "6,200 steps · as of 14:20" (schedule), never a nudge.
-6. No health data and no workouts ever -> "Log a workout" (fitness_center), opens the logger.
-No nudges before 10:00 or after 21:00. No new notifications.
+**Good day** = own days in the last 28 with meals logged and eaten <= target. `goodDayBurn` = median active kcal of those days (needs >= 5 such days; else estimate from personal step goal). Pace: `bar(now) = goodDayBurn * clamp((now - 07:00) / 15 h, 0, 1)`.
+
+Line, first match wins (pure shared `widgetBalanceLine(snapshot, now)`, unit tested):
+1. burned >= 1.3 x goodDayBurn -> "Big moving day · 650 kcal burned" (check_circle).
+2. eaten > target -> "320 kcal over · a 40 min walk burns about that" (or "a workout" if > 45 min). After 21:00: "320 kcal over today", no suggestion.
+3. eaten > target x pace AND burned < bar -> "Eaten ahead of moving · a 30 min walk evens it".
+4. burned < 0.8 x bar -> "Less moving than a good day · a 20 min walk catches up"; if walk > 45 min or usual workout weekday -> "... · a workout would catch up" (fitness_center, opens workout logger).
+5. else -> "In balance · 420 kcal burned, like a good day" (check_circle).
+Walk minutes = gap / (3.5 MET x kg x 3.5 / 200), rounded to 5, 5-45. Nothing logged yet = movement only (never read an empty log as eating little). Data > 2 h old -> "420 kcal burned · as of 14:20", no nudge. Nudges 10:00-21:00 only. No health data and no workouts -> "Log a workout". No new notifications.
 
 Layout: Android 3x1 keeps mic + camera, the line replaces the "of 2,100" subline; widths of 4+ cells add a Log workout button (`TodayLaunch.WORKOUT`, new `ACTION_WORKOUT_LOG`). iPhone small: number, line, mic + camera; medium adds the workout button; Lock Screen rectangular shows the line instead of "of".
 
