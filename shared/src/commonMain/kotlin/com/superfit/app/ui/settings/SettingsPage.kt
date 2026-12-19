@@ -66,6 +66,8 @@ fun SettingsPage(
     coachMemory: @Composable () -> Unit = {},
     /** How to add the home-screen widget on this phone; null hides it. */
     widgetHelp: String? = null,
+    /** Adding the home-screen widget, shown at the top under "Get more from Superfit"; null hides it. */
+    widgetSetup: com.superfit.app.ui.widget.WidgetSetup? = null,
     /** Settings › Delete account; null hides it. */
     onDeleteAccount: (() -> Unit)? = null,
     /** Settings › Privacy: whether usage and crash reports are on, and how to change it; null hides it. */
@@ -103,6 +105,11 @@ fun SettingsPage(
 
         SettingsGroupLabel("Account")
         AccountCard(name = name, email = email, signInMethod = signInMethod)
+
+        widgetSetup?.let { setup ->
+            SettingsGroupLabel("Get more from Superfit")
+            WidgetSettingsRow(setup)
+        }
 
         SettingsGroupLabel("Your plan")
         (state as? DashboardUiState.Success)?.let { success ->
@@ -207,4 +214,40 @@ private fun WorkoutImportSettings(model: TodayModel) {
             hiddenCount = 0
         }
     )
+}
+
+/** The home-screen widget row: "Added" once it's there, else Add (or Show me how where the phone can't add it). */
+@Composable
+private fun WidgetSettingsRow(setup: com.superfit.app.ui.widget.WidgetSetup) {
+    var placed by remember { mutableStateOf(setup.isPlaced()) }
+    var guide by remember { mutableStateOf(false) }
+    SettingsCard(spacing = 2) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Home-screen widget", style = MaterialTheme.typography.titleSmall, color = SuperfitTheme.colors.textPrimary)
+                Text(
+                    if (placed) "On your home screen." else "Calories left, today vs a good day, and one-tap mic and camera.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = SuperfitTheme.colors.textSecondary
+                )
+            }
+            if (placed) {
+                Text("Added", style = MaterialTheme.typography.labelLarge, color = SuperfitTheme.colors.primaryAccent)
+            } else {
+                androidx.compose.material3.TextButton(onClick = { if (!(setup.canAdd && setup.add())) guide = true }) {
+                    Text(if (setup.canAdd) "Add" else "Show me how", style = MaterialTheme.typography.labelLarge, color = SuperfitTheme.colors.primaryAccent)
+                }
+            }
+        }
+    }
+    if (guide) {
+        com.superfit.app.ui.widget.WidgetGuideSheet(
+            setup = setup,
+            onDismiss = { guide = false },
+            onAdded = {
+                guide = false
+                placed = setup.isPlaced()
+            }
+        )
+    }
 }

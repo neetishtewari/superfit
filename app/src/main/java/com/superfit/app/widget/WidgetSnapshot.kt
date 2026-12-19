@@ -12,6 +12,7 @@ object WidgetSnapshotStore {
     private const val KEY_DATE = "widget_date"
     private const val KEY_TARGET = "widget_target"
     private const val KEY_EATEN = "widget_eaten"
+    private const val KEY_LINES = "widget_lines"
 
     /** Returns true when the snapshot changed, so the widget only redraws when it needs to. */
     fun save(context: Context, snapshot: WidgetSnapshot): Boolean {
@@ -29,6 +30,17 @@ object WidgetSnapshotStore {
         val current = load(context) ?: return false
         return save(context, current.copy(date = date, eatenKcal = eatenKcal))
     }
+
+    /** The second line for the rest of today (WidgetLines.encode). True when it changed. */
+    fun saveLines(context: Context, encoded: String): Boolean {
+        val prefs = getUserSharedPrefs(context)
+        if (prefs.getString(KEY_LINES, null) == encoded) return false
+        prefs.edit().putString(KEY_LINES, encoded).apply()
+        return true
+    }
+
+    fun loadLines(context: Context): List<com.superfit.app.domain.TimedWidgetLine> =
+        com.superfit.app.domain.WidgetLines.decode(getUserSharedPrefs(context).getString(KEY_LINES, null))
 
     fun load(context: Context): WidgetSnapshot? {
         val prefs = getUserSharedPrefs(context)

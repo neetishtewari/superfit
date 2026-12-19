@@ -386,7 +386,7 @@ class TodayModel(
     }
 
     private suspend fun readHealth(source: HealthSource) {
-        HealthSync.sync(source, log.healthStore, Now.today())
+        if (HealthSync.sync(source, log.healthStore, Now.today())) com.superfit.app.data.WidgetLineData.markHealthRead(prefs)
         log.getProfile()?.let { profile ->
             _workoutImportRunning.value = workoutPrefs.enabled && workoutPrefs.lastImportMillis == 0L
             try {
@@ -504,6 +504,29 @@ class TodayModel(
                 CoachingInsightState.Error(AiFailover.sanitizeError(e))
             }
         }
+    }
+
+    /**
+     * Apple Health has new steps, calories or a workout while Superfit is in the background: read
+     * them, then the widget's second line. Null when Today hasn't loaded or health isn't connected.
+     */
+    suspend fun refreshForWidget(share: ShareCardPrefs): String? {
+        val askedBefore = HealthSync.EARLIER_KEYS.any { prefs.getBoolean(it, false) }
+        val source = health?.takeIf { healthAvailable && (_healthAsked.value || askedBefore) } ?: return null
+        readHealth(source)
+        return widgetLines(share)
+    }
+
+    /**
+     * The home-screen widget's second line for the rest of today (WidgetLines.encode), from what's
+     * saved now: today's burn and food against a good day, a new best or a workout to share.
+     */
+    suspend fun widgetLines(share: ShareCardPrefs): String? {
+        val current = state.value as? DashboardUiState.Success ?: return null
+        com.superfit.app.data.WidgetLineData.saveBaseTarget(prefs, (current.macroTargets.calories - current.workoutTargetKcal).toInt())
+        com.superfit.app.data.WidgetLineData.saveBest(prefs, personalBests.value.toOffer?.title)
+        val lines = com.superfit.app.data.WidgetLineData.schedule(log, prefs, current.macroTargets.calories.toInt(), shareOffer(share))
+        return com.superfit.app.domain.WidgetLines.encode(lines)
     }
 
     /** Every workout from other apps as Today shows them, for the share cards; empty while the import is off. */

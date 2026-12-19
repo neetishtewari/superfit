@@ -75,6 +75,8 @@ fun TodayScreen(
     recapCard: (@Composable () -> Unit)? = null,
     /** Opens a stats page in Progress, by its name ("STEPS"); null hides the links to it. */
     onOpenStats: ((page: String) -> Unit)? = null,
+    /** Adding the home-screen widget, offered on Today now and then (see WidgetTip); null never offers it. */
+    widgetSetup: com.superfit.app.ui.widget.WidgetSetup? = null,
     footer: @Composable () -> Unit = {}
 ) {
     val state by model.state.collectAsState()
@@ -102,6 +104,7 @@ fun TodayScreen(
     LaunchedEffect(importedToday, shareOfferCheck) { shareOffer = model.shareOffer(shareHost.prefs) }
     var showStepGoalSheet by remember { mutableStateOf(false) }
     var side by rememberSaveable { mutableStateOf("MEAL") }
+    var openWorkoutLogger by remember { mutableStateOf(false) }
     val parsing by model.parsing.collectAsState()
     val predictedFoods by model.predictedFoods.collectAsState()
     val mealSuggester by model.mealSuggester.collectAsState()
@@ -156,9 +159,22 @@ fun TodayScreen(
     LaunchedEffect(launch, ready) {
         if (launch == null || !ready) return@LaunchedEffect
         side = "MEAL"
+        UsageEvents.widgetTap(
+            when (launch) {
+                TodayLaunch.VOICE -> "mic"
+                TodayLaunch.CAMERA -> "camera"
+                TodayLaunch.WORKOUT -> "workout"
+                TodayLaunch.ACTIVITY -> "line"
+            }
+        )
         when (launch) {
             TodayLaunch.VOICE -> voice?.start(LogKind.MEAL)
             TodayLaunch.CAMERA -> if (photoCamera != null) pendingCamera = PhotoKind.MEAL
+            TodayLaunch.WORKOUT -> {
+                side = "WORKOUT"
+                openWorkoutLogger = true
+            }
+            TodayLaunch.ACTIVITY -> side = "WORKOUT"
         }
         onLaunchHandled()
     }
@@ -213,7 +229,9 @@ fun TodayScreen(
                         isProcessing = parsing is ParsingState.Loading,
                         onMicClick = { voice.start(kind) },
                         onStopClick = voice::stop,
-                        onCameraClick = photoCamera?.let { { showPhotoKinds = true } }
+                        onCameraClick = photoCamera?.let { { showPhotoKinds = true } },
+                        openWorkoutLogger = openWorkoutLogger,
+                        onWorkoutLoggerOpened = { openWorkoutLogger = false }
                     )
                 }
                 recapCard?.invoke()
@@ -249,12 +267,46 @@ fun TodayScreen(
                     stepGoal?.takeIf { it.raisedOn(day) && stepGoalNoteDismissedOn != day.toString() }?.let { goal ->
                         StepGoalRaisedNote(goal = goal, onDismiss = model::dismissStepGoalNote)
                     }
+                    // The home-screen widget, on a day with a meal (see WidgetTip for when).
+                    var widgetTipHidden by remember { mutableStateOf(false) }
+                    var widgetGuide by remember { mutableStateOf(false) }
+                    val widgetTip = widgetSetup != null && !widgetTipHidden && remember(s.mealDaysLogged, s.nutritionList.isNotEmpty()) {
+                        com.superfit.app.data.WidgetTip.shouldShow(model.prefs, s.mealDaysLogged, s.nutritionList.isNotEmpty(), widgetSetup.isPlaced(), Now.millis())
+                    }
+                    if (widgetTip && widgetSetup != null) {
+                        WidgetTipCard(
+                            addLabel = if (widgetSetup.canAdd) "Add" else "Show me how",
+                            onAdd = {
+                                if (widgetSetup.canAdd && widgetSetup.add()) {
+                                    com.superfit.app.data.WidgetTip.added(model.prefs)
+                                    widgetTipHidden = true
+                                } else {
+                                    widgetGuide = true
+                                }
+                            },
+                            onNotNow = {
+                                com.superfit.app.data.WidgetTip.notNow(model.prefs, Now.millis())
+                                widgetTipHidden = true
+                            }
+                        )
+                    }
+                    if (widgetGuide && widgetSetup != null) {
+                        com.superfit.app.ui.widget.WidgetGuideSheet(
+                            setup = widgetSetup,
+                            onDismiss = { widgetGuide = false },
+                            onAdded = {
+                                com.superfit.app.data.WidgetTip.added(model.prefs)
+                                widgetGuide = false
+                                widgetTipHidden = true
+                            }
+                        )
+                    }
                     // "How is Superfit working for you?": once, after meals on 5 different days.
                     com.superfit.app.ui.settings.RateUsCard(
                         eligible = com.superfit.app.data.RateCard.shouldShow(
                             mealDays = s.mealDaysLogged,
                             done = false,
-                            otherCardShowing = recapCard != null || bests.toOffer != null || shareOffer != null
+                            otherCardShowing = recapCard != null || bests.toOffer != null || shareOffer != null || widgetTip
                         ),
                         prefs = model.prefs
                     )

@@ -60,11 +60,20 @@ fun VoiceQuickLogCard(
     /** Stopped listening; waiting a moment for the speech service's corrected words. */
     isChecking: Boolean = false,
     /** Opens the food camera. Null on phones without a camera, which hides the button. */
-    onCameraClick: (() -> Unit)? = null
+    onCameraClick: (() -> Unit)? = null,
+    /** Opens "Log a workout" by itself (the widget asked); [onWorkoutLoggerOpened] clears it. */
+    openWorkoutLogger: Boolean = false,
+    onWorkoutLoggerOpened: () -> Unit = {}
 ) {
     val showCamera = logType == "MEAL" && onCameraClick != null
     val openGym = if (logType == "MEAL") null else rememberGymWorkoutLauncher()
     val twoButtons = showCamera || openGym != null
+    androidx.compose.runtime.LaunchedEffect(openWorkoutLogger, openGym != null) {
+        if (openWorkoutLogger && openGym != null) {
+            openGym()
+            onWorkoutLoggerOpened()
+        }
+    }
     val micAction = { if (isListening) onStopClick() else onMicClick() }
     val micTitle = when {
         isChecking -> "Checking what you said…"

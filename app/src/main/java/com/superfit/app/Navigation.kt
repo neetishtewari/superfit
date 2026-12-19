@@ -49,6 +49,8 @@ fun MainNavigation(
     onVoiceLogTriggeredHandled: () -> Unit = {},
     onFavoritesLogTriggeredHandled: () -> Unit = {},
     onPhotoLogTriggeredHandled: () -> Unit = {},
+    triggerWidgetSide: String? = null,
+    onWidgetSideHandled: () -> Unit = {},
     openRecapMonth: String? = null,
     onOpenRecapHandled: () -> Unit = {}
 ) {
@@ -153,7 +155,7 @@ fun MainNavigation(
                     HistoryViewModel(repository, context.applicationContext)
                 }
                 MainTabs(
-                    goToToday = triggerVoiceLog || triggerPhotoLog || triggerFavoritesLog,
+                    goToToday = triggerVoiceLog || triggerPhotoLog || triggerFavoritesLog || triggerWidgetSide != null,
                     today = { reselectCount, openCoach, openStats ->
                         DashboardScreen(
                             viewModel = dashboardViewModel,
@@ -163,6 +165,8 @@ fun MainNavigation(
                             onFavoritesLogTriggeredHandled = onFavoritesLogTriggeredHandled,
                             triggerPhotoLog = triggerPhotoLog,
                             onPhotoLogTriggeredHandled = onPhotoLogTriggeredHandled,
+                            triggerWidgetSide = triggerWidgetSide,
+                            onWidgetSideHandled = onWidgetSideHandled,
                             onNavigateToOnboarding = {
                                 backStack.removeLastOrNull()
                                 backStack.add(Onboarding)

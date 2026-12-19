@@ -23,9 +23,10 @@ import androidx.compose.ui.unit.sp
 import com.superfit.app.theme.NeonMint
 import com.superfit.app.theme.SuperfitTheme
 
-/** One-time Home tip that offers to put the Superfit widget on the home screen. */
+/** Home tip that offers to put the Superfit widget on the home screen (see WidgetTip for when). */
 @Composable
-fun WidgetTipCard(onAdd: () -> Unit, onNotNow: () -> Unit, modifier: Modifier = Modifier) {
+fun WidgetTipCard(onAdd: () -> Unit, onNotNow: () -> Unit, modifier: Modifier = Modifier, addLabel: String = "Add") {
+    androidx.compose.runtime.LaunchedEffect(Unit) { com.superfit.app.data.UsageEvents.widgetTip("shown") }
     Card(
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = SuperfitTheme.colors.cardBgTranslucent),
@@ -39,13 +40,13 @@ fun WidgetTipCard(onAdd: () -> Unit, onNotNow: () -> Unit, modifier: Modifier = 
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
-                text = "Log faster: add Superfit to your home screen.",
+                text = "Log without opening the app",
                 fontWeight = FontWeight.Bold,
                 color = SuperfitTheme.colors.textPrimary,
                 fontSize = 14.sp
             )
             Text(
-                text = "See calories left at a glance, and tap the mic or camera to log in seconds.",
+                text = "Add Superfit to your home screen: calories left, how today's moving compares with a good day, and one-tap mic and camera.",
                 fontSize = 12.sp,
                 color = SuperfitTheme.colors.textSecondary
             )
@@ -58,11 +59,14 @@ fun WidgetTipCard(onAdd: () -> Unit, onNotNow: () -> Unit, modifier: Modifier = 
                     Text("Not now", color = SuperfitTheme.colors.textSecondary)
                 }
                 Button(
-                    onClick = onAdd,
+                    onClick = {
+                        com.superfit.app.data.UsageEvents.widgetTip("add")
+                        onAdd()
+                    },
                     colors = ButtonDefaults.buttonColors(containerColor = NeonMint, contentColor = androidx.compose.ui.graphics.Color.White),
                     shape = RoundedCornerShape(10.dp)
                 ) {
-                    Text("Add", fontWeight = FontWeight.Bold)
+                    Text(addLabel, fontWeight = FontWeight.Bold)
                 }
             }
         }

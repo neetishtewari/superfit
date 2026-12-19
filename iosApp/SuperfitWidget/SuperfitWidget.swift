@@ -24,6 +24,8 @@ struct CaloriesWidget: Widget {
 struct CaloriesEntry: TimelineEntry {
     let date: Date
     let text: WidgetText
+    /// Today against a good day, or a moment to share; nil until the app has written today's.
+    let line: MoveLine?
     /// The key for the mic and camera links; nil until Superfit has been opened once.
     let linkKey: String?
 }
@@ -66,9 +68,41 @@ struct WidgetText {
     }
 }
 
+/// One row of the second line, as the app worked it out (shared Kotlin WidgetLines).
+struct MoveLine {
+    let from: Date
+    let icon: String
+    let tap: String
+    let nudge: Bool
+    let text: String
+
+    static let placeholder = MoveLine(from: .distantPast, icon: "DONE", tap: "ACTIVITY", nudge: false, text: "On par · 420 kcal burned")
+
+    /// SF Symbols matching Android's Material icons.
+    var symbol: String {
+        switch icon {
+        case "DONE": return "checkmark.circle.fill"
+        case "WORKOUT": return "dumbbell.fill"
+        case "TIME": return "clock"
+        default: return "figure.walk"
+        }
+    }
+
+    /// Today's rows, or none when they're from another day.
+    static func today(store: UserDefaults?, on day: Date) -> [MoveLine] {
+        let rows = (store?.string(forKey: WidgetKeys.lines) ?? "").split(separator: "\n").compactMap { row -> MoveLine? in
+            let parts = row.split(separator: "|", maxSplits: 4, omittingEmptySubsequences: false).map(String.init)
+            guard parts.count == 5, let millis = Double(parts[0]) else { return nil }
+            return MoveLine(from: Date(timeIntervalSince1970: millis / 1000), icon: parts[1], tap: parts[2], nudge: parts[3] == "1", text: parts[4])
+        }
+        guard let first = rows.first, Calendar.current.isDate(first.from, inSameDayAs: day) else { return [] }
+        return rows
+    }
+}
+
 struct CaloriesProvider: TimelineProvider {
     func placeholder(in context: Context) -> CaloriesEntry {
-        CaloriesEntry(date: .now, text: .placeholder, linkKey: nil)
+        CaloriesEntry(date: .now, text: .placeholder, line: .placeholder, linkKey: nil)
     }
 
     func getSnapshot(in context: Context, completion: @escaping (CaloriesEntry) -> Void) {
@@ -77,17 +111,30 @@ struct CaloriesProvider: TimelineProvider {
 
     /// Now, then again at midnight (a new day starts at 0 eaten). The app asks for a new timeline
     /// whenever the numbers change.
+    /// Now, each time the second line changes today (the app wrote the whole day's lines), then
+    /// midnight. The app asks for a new timeline whenever the numbers change.
     func getTimeline(in context: Context, completion: @escaping (Timeline<CaloriesEntry>) -> Void) {
         let now = Date.now
         let midnight = Calendar.current.startOfDay(for: now.addingTimeInterval(24 * 60 * 60))
-        completion(Timeline(entries: [entry(at: now), entry(at: midnight)], policy: .after(midnight)))
+        let store = UserDefaults(suiteName: WidgetKeys.group)
+        let lines = MoveLine.today(store: store, on: now)
+        let changes = lines.map(\.from).filter { $0 > now && $0 < midnight }
+        let entries = ([now] + changes + [midnight]).map { entry(at: $0, lines: lines) }
+        completion(Timeline(entries: entries, policy: .after(midnight)))
     }
 
     private func entry(at date: Date) -> CaloriesEntry {
         let store = UserDefaults(suiteName: WidgetKeys.group)
+        return entry(at: date, lines: MoveLine.today(store: store, on: date))
+    }
+
+    private func entry(at date: Date, lines: [MoveLine]) -> CaloriesEntry {
+        let store = UserDefaults(suiteName: WidgetKeys.group)
+        let sameDay = lines.first.map { Calendar.current.isDate($0.from, inSameDayAs: date) } ?? false
         return CaloriesEntry(
             date: date,
             text: WidgetText.from(store: store, on: date),
+            line: sameDay ? lines.last { $0.from <= date } : nil,
             linkKey: store?.string(forKey: WidgetKeys.linkKey)
         )
     }
@@ -96,6 +143,7 @@ struct CaloriesProvider: TimelineProvider {
 private let cardColor = Color(red: 0x1C / 255, green: 0x1C / 255, blue: 0x2B / 255)
 private let brandGreen = Color(red: 0x0E / 255, green: 0x9F / 255, blue: 0x75 / 255)
 private let secondaryText = Color(red: 0xB4 / 255, green: 0xB4 / 255, blue: 0xC8 / 255)
+private let lineGreen = Color(red: 0x5F / 255, green: 0xD3 / 255, blue: 0xA9 / 255)
 
 struct CaloriesWidgetView: View {
     @Environment(\.widgetFamily) private var family
@@ -110,16 +158,26 @@ struct CaloriesWidgetView: View {
             VStack(alignment: .leading) {
                 Text("Superfit").font(.caption2).foregroundStyle(.secondary)
                 Text(entry.text.headline).font(.headline).widgetAccentable()
-                if let subline = entry.text.subline { Text(subline).font(.caption) }
+                if let line = entry.line {
+                    Text(line.text).font(.caption).lineLimit(1)
+                } else if let subline = entry.text.subline {
+                    Text(subline).font(.caption)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .containerBackground(.clear, for: .widget)
         case .systemMedium:
-            HStack(spacing: 12) {
-                numbers
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 4) {
+                    numbers
+                    if let line = entry.line {
+                        Link(destination: lineLink(line)) { lineView(line, lines: 2) }
+                    }
+                }
                 Spacer(minLength: 0)
                 LogButton(symbol: "mic.fill", label: "Log by voice", url: link("voice"))
                 LogButton(symbol: "camera.fill", label: "Log with camera", url: link("camera"))
+                LogButton(symbol: "dumbbell.fill", label: "Log a workout", url: link("workout"))
             }
             .padding(.horizontal, 4)
             .containerBackground(cardColor, for: .widget)
@@ -128,30 +186,51 @@ struct CaloriesWidgetView: View {
             VStack(alignment: .leading, spacing: 6) {
                 numbers
                 Spacer(minLength: 0)
-                Label("Tap to log", systemImage: "plus.circle.fill")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(brandGreen)
+                if let line = entry.line {
+                    lineView(line, lines: 3)
+                } else {
+                    Label("Tap to log", systemImage: "plus.circle.fill")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(brandGreen)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .containerBackground(cardColor, for: .widget)
-            .widgetURL(link(nil))
+            // The small size is one big button: where its second line points.
+            .widgetURL(entry.line.map(lineLink) ?? link(nil))
         }
     }
 
     @ViewBuilder private var numbers: some View {
         VStack(alignment: .leading, spacing: 2) {
             if let subline = entry.text.subline {
-                Text("Today").font(.caption).foregroundStyle(secondaryText)
+                // With a second line there's no room for "Today" and "of 2,100".
+                if entry.line == nil { Text("Today").font(.caption).foregroundStyle(secondaryText) }
                 // "1,240" large, "kcal left" under it, so it fits the small size too.
                 let parts = entry.text.headline.split(separator: " ", maxSplits: 1).map(String.init)
                 Text(parts.first ?? "").font(.title.weight(.bold)).foregroundStyle(.white)
                     .minimumScaleFactor(0.6).lineLimit(1)
                 Text(parts.count > 1 ? parts[1] : "").font(.caption).foregroundStyle(secondaryText)
-                Text(subline).font(.caption2).foregroundStyle(secondaryText)
+                if entry.line == nil { Text(subline).font(.caption2).foregroundStyle(secondaryText) }
             } else {
                 Text(entry.text.headline).font(.headline).foregroundStyle(.white).lineLimit(3)
             }
         }
+    }
+
+    private func lineView(_ line: MoveLine, lines: Int) -> some View {
+        HStack(alignment: .top, spacing: 4) {
+            Image(systemName: line.symbol).font(.caption2).foregroundStyle(line.icon == "TIME" ? secondaryText : lineGreen)
+            Text(line.text)
+                .font(.caption2)
+                .foregroundStyle(line.nudge ? lineGreen : .white)
+                .lineLimit(lines)
+        }
+    }
+
+    /// Today's Activity side, or the workout logger when the line suggests a workout.
+    private func lineLink(_ line: MoveLine) -> URL {
+        link(line.tap == "WORKOUT_LOG" ? "workout" : "activity")
     }
 
     /// superfit://voice?k=… for the mic, superfit://camera?k=… for the camera, superfit://open for

@@ -71,10 +71,11 @@ fun AndroidOnboardingScreen(
         prefs = userPrefs(context),
         onConnectHealth = { done ->
             pending = done
-            launchHealthConnectPermissions(context, launcher, healthConnectManager.permissions + healthConnectManager.bodyPermissions)
+            launchHealthConnectPermissions(context, launcher, healthConnectManager.permissions + healthConnectManager.bodyPermissions + com.superfit.app.data.HealthConnectManager.BACKGROUND_PERMISSION)
         },
         onOnboardingComplete = onOnboardingComplete,
         onBack = onBack,
-        voiceGuide = voiceGuide
+        voiceGuide = voiceGuide,
+        widgetSetup = remember { com.superfit.app.widget.AndroidWidgetSetup(context.applicationContext) }
     )
 }

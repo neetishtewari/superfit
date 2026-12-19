@@ -40,7 +40,8 @@ object WorkoutImporter {
         HealthPermission.getReadPermission(DistanceRecord::class),
         HealthPermission.getReadPermission(TotalCaloriesBurnedRecord::class),
         HealthPermission.getReadPermission(HeartRateRecord::class),
-        HISTORY_PERMISSION
+        HISTORY_PERMISSION,
+        HealthConnectManager.BACKGROUND_PERMISSION
     )
 
     // The app-open import and the background sync must not run over each other.

@@ -99,6 +99,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -278,6 +279,7 @@ private fun IosRoot(
                 } else {
                     null
                 },
+                widgetSetup = remember { IosWidgetSetup(widget) },
                 // Today appears by itself once the profile is saved.
                 onOnboardingComplete = {},
                 onBack = {
@@ -354,6 +356,23 @@ private fun IosRoot(
             today.state.collect { state ->
                 if (state is DashboardUiState.Success) widget.publish(today.day, state)
             }
+        }
+        // Apple Health's background wakes (new steps, calories or a workout) refresh it too.
+        DisposableEffect(today, shareHost) {
+            IosWidgetRefresh.attach {
+                today.refreshForWidget(shareHost.prefs)?.let(widget::publishLines)
+            }
+            onDispose { IosWidgetRefresh.attach(null) }
+        }
+        // Its second line: today against a good day, a new best or a workout to share. Worked out
+        // once the numbers settle, as they change in bursts.
+        LaunchedEffect(today, shareHost) {
+            kotlinx.coroutines.flow.combine(today.state, today.personalBests) { state, _ -> state }
+                .collectLatest { state ->
+                    if (state !is DashboardUiState.Success) return@collectLatest
+                    kotlinx.coroutines.delay(1500)
+                    today.widgetLines(shareHost.prefs)?.let(widget::publishLines)
+                }
         }
         val launch by IosLaunch.pending.collectAsState()
         val photoLog = remember(uid) { PhotoLog(accountScope, camera::lookup) }
@@ -531,7 +550,7 @@ private fun IosRoot(
                         },
                         usageReports = usage.isEnabled(),
                         onUsageReports = usage::setEnabled,
-                        widgetHelp = "Calories left, plus mic and camera buttons to log in seconds. To add it, touch and hold your home screen, tap Edit, then Add Widget, and find Superfit.",
+                        widgetSetup = remember { IosWidgetSetup(widget) },
                         onDeleteAccount = deleteAccount
                     )
                 }
@@ -595,6 +614,7 @@ private fun IosRoot(
                         )
                         else -> TodayScreen(
                             today,
+                            widgetSetup = remember { IosWidgetSetup(widget) },
                             onOpenSettings = { showSettings = true },
                             onOpenPhoneSettings = ::openPhoneSettings,
                             camera = camera,
