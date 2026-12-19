@@ -144,6 +144,14 @@ fun SettingsScreen(
             // Home-screen widget (hidden where the launcher can't add one from an app)
             if (canPinWidget) {
                 SettingsGroupLabel("Get more from Superfit")
+                // Once the widget lands on the home screen (from Add here, or by hand), ask Health
+                // Connect to let Superfit read while closed, so the widget's numbers stay fresh.
+                val widgetWasPlaced = remember { WidgetPin.isPlaced(context) }
+                LaunchedEffect(widgetPlaced) {
+                    if (widgetPlaced && !widgetWasPlaced && viewModel.healthConnectManager.needsBackgroundPermission()) {
+                        requestPermissionsLauncher.launch(setOf(com.superfit.app.data.HealthConnectManager.BACKGROUND_PERMISSION))
+                    }
+                }
                 // After a tap, wait for the launcher to place it so a second tap doesn't add a second widget.
                 var widgetRequested by remember { mutableStateOf(false) }
                 LaunchedEffect(widgetRequested) {
