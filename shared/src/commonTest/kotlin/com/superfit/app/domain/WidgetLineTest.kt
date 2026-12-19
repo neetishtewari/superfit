@@ -70,14 +70,14 @@ class WidgetLineTest {
         // 14:30 is halfway: a good day has burned 300 by now.
         val line = WidgetLines.balance(balance(burned = 320), at(14, 30), zone)
         assertEquals(WidgetIcon.DONE, line.icon)
-        assertEquals("In balance · 320 kcal burned, like a good day", line.text)
+        assertEquals("Like a good day · 320 kcal", line.text)
         assertFalse(line.nudge)
     }
 
     @Test
     fun lessMovingSuggestsAWalkSizedToTheGap() {
         val line = WidgetLines.balance(balance(burned = 200), at(14, 30), zone)
-        assertEquals("Less moving than a good day · a 25 min walk catches up", line.text)
+        assertEquals("Below a good day · walk 25 min", line.text)
         assertTrue(line.nudge)
         assertEquals(WidgetTap.ACTIVITY, line.tap)
     }
@@ -85,7 +85,7 @@ class WidgetLineTest {
     @Test
     fun bigGapOrUsualWorkoutDaySuggestsAWorkout() {
         val big = WidgetLines.balance(balance(burned = 0, good = 1200), at(16), zone)
-        assertEquals("Less moving than a good day · a workout would catch up", big.text)
+        assertEquals("Below a good day · try a workout", big.text)
         assertEquals(WidgetTap.WORKOUT_LOG, big.tap)
         val usual = WidgetLines.balance(balance(burned = 200, usualWorkout = true), at(14, 30), zone)
         assertEquals(WidgetIcon.WORKOUT, usual.icon)
@@ -95,16 +95,16 @@ class WidgetLineTest {
     fun eatenAheadOfMoving() {
         // By 14:30 half the target (1050) is "on pace"; 1150 eaten is ahead, burn behind.
         val line = WidgetLines.balance(balance(eaten = 1150, burned = 200), at(14, 30), zone)
-        assertTrue(line.text.startsWith("Eaten ahead of moving · a "), line.text)
-        assertTrue(line.text.endsWith("min walk evens it"), line.text)
+        assertTrue(line.text.startsWith("Ahead on food · walk "), line.text)
+        assertTrue(line.text.endsWith(" min"), line.text)
     }
 
     @Test
     fun overTarget() {
         val line = WidgetLines.balance(balance(eaten = 2200, burned = 500), at(18), zone)
-        assertEquals("100 kcal over · a 25 min walk burns about that", line.text)
+        assertEquals("100 kcal over · walk 25 min", line.text)
         // Late at night: facts only.
-        assertEquals("500 kcal burned today", WidgetLines.balance(balance(eaten = 2200, burned = 500), at(22), zone).text)
+        assertEquals("500 kcal burned", WidgetLines.balance(balance(eaten = 2200, burned = 500), at(22), zone).text)
     }
 
     @Test
@@ -121,13 +121,13 @@ class WidgetLineTest {
 
     @Test
     fun bigMovingDay() {
-        assertEquals("Big moving day · 800 kcal burned", WidgetLines.balance(balance(burned = 800), at(12), zone).text)
+        assertEquals("Big moving day · 800 kcal", WidgetLines.balance(balance(burned = 800), at(12), zone).text)
     }
 
     @Test
     fun staleHealthDataShowsItsTimeAndNeverNudges() {
         val line = WidgetLines.balance(balance(burned = 100, asOf = at(11, 5)), at(15), zone)
-        assertEquals("100 kcal burned · as of 11:05", line.text)
+        assertEquals("100 kcal · as of 11:05", line.text)
         assertEquals(WidgetIcon.TIME, line.icon)
         assertFalse(line.nudge)
     }
@@ -137,19 +137,19 @@ class WidgetLineTest {
         val line = WidgetLines.balance(balance(good = null, any = false), at(12), zone)
         assertEquals("Log a workout", line.text)
         assertEquals(WidgetTap.WORKOUT_LOG, line.tap)
-        assertEquals("120 kcal burned so far", WidgetLines.balance(balance(burned = 120, good = null), at(12), zone).text)
+        assertEquals("120 kcal burned", WidgetLines.balance(balance(burned = 120, good = null), at(12), zone).text)
     }
 
     @Test
     fun momentsComeFirstThenTheBalanceLineReturns() {
         val now = at(9)
         val moments = WidgetLines.moments(bestLabel = "longest walk", share = "5.2 km run" to at(8), nowMillis = now, zone = zone)
-        assertEquals("New personal best · longest walk", moments.first().line.text)
+        assertEquals("New best · longest walk", moments.first().line.text)
         val shareOnly = WidgetLines.moments(null, "5.2 km run" to at(8), now, zone)
         val schedule = WidgetLines.schedule(balance(burned = 320), shareOnly, now, zone)
-        assertEquals("Your 5.2 km run is ready to share", WidgetLines.at(schedule, at(10, 59), zone)?.text)
+        assertEquals("5.2 km run · ready to share", WidgetLines.at(schedule, at(10, 59), zone)?.text)
         // Three hours after the run ended (11:00), the balance line is back.
-        assertEquals("In balance · 320 kcal burned, like a good day", WidgetLines.at(schedule, at(11, 0), zone)?.text)
+        assertEquals("Like a good day · 320 kcal", WidgetLines.at(schedule, at(11, 0), zone)?.text)
     }
 
     @Test

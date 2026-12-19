@@ -116,40 +116,40 @@ object WidgetLines {
         if (asOf != null && nowMillis - asOf > STALE_MILLIS) {
             val at = Instant.fromEpochMilliseconds(asOf).toLocalDateTime(zone)
             val time = "${at.hour.toString().padStart(2, '0')}:${at.minute.toString().padStart(2, '0')}"
-            return WidgetLine(WidgetIcon.TIME, "$burnedText · as of $time")
+            return WidgetLine(WidgetIcon.TIME, "${Decimals.grouped(burned.toLong())} kcal · as of $time")
         }
         val good = b.goodDayBurn
         val nudgeTime = local.hour in NUDGE_FROM_HOUR until NUDGE_UNTIL_HOUR
-        if (good == null || good <= 0) return WidgetLine(WidgetIcon.WALK, "$burnedText so far")
-        if (burned >= good * 1.3) return WidgetLine(WidgetIcon.DONE, "Big moving day · $burnedText")
+        if (good == null || good <= 0) return WidgetLine(WidgetIcon.WALK, "$burnedText")
+        if (burned >= good * 1.3) return WidgetLine(WidgetIcon.DONE, "Big moving day · ${Decimals.grouped(burned.toLong())} kcal")
 
         val bar = good * pace(minute)
         val over = b.eatenKcal - b.targetKcal
         if (over > 0 && b.eatenKcal > 0) {
-            if (!nudgeTime) return WidgetLine(WidgetIcon.WALK, "$burnedText today")
-            return gapLine("${Decimals.grouped(over.toLong())} kcal over", over.toDouble(), b, "burns about that", "even it out")
+            if (!nudgeTime) return WidgetLine(WidgetIcon.WALK, burnedText)
+            return gapLine("${Decimals.grouped(over.toLong())} kcal over", over.toDouble(), b)
         }
         val eatenAhead = b.eatenKcal > 0 && b.eatenKcal > b.targetKcal * pace(minute) && burned < bar
         if (eatenAhead && nudgeTime) {
             val gap = maxOf(bar - burned, b.eatenKcal - b.targetKcal * pace(minute))
-            return gapLine("Eaten ahead of moving", gap, b, "evens it", "even it out")
+            return gapLine("Ahead on food", gap, b)
         }
         if (burned < bar * 0.8 && nudgeTime) {
-            return gapLine("Less moving than a good day", bar - burned, b, "catches up", "catch up")
+            return gapLine("Below a good day", bar - burned, b)
         }
         if (burned >= bar * 0.8 && minute >= DAY_START_MIN + 60) {
-            return WidgetLine(WidgetIcon.DONE, "In balance · $burnedText, like a good day")
+            return WidgetLine(WidgetIcon.DONE, "Like a good day · ${Decimals.grouped(burned.toLong())} kcal")
         }
-        return WidgetLine(WidgetIcon.WALK, "$burnedText so far")
+        return WidgetLine(WidgetIcon.WALK, burnedText)
     }
 
-    /** "[lead] · a 20 min walk [walkVerb]", or a workout when the walk would be long or it's a usual workout day. */
-    private fun gapLine(lead: String, gapKcal: Double, b: WidgetBalance, walkVerb: String, workoutVerb: String): WidgetLine {
+    /** "[lead] · walk 20 min", or a workout when the walk would be long or it's a usual workout day. */
+    private fun gapLine(lead: String, gapKcal: Double, b: WidgetBalance): WidgetLine {
         val minutes = walkMinutes(gapKcal, b.weightKg)
         if (minutes > MAX_WALK_MIN || b.usualWorkoutDay) {
-            return WidgetLine(WidgetIcon.WORKOUT, "$lead · a workout would $workoutVerb", WidgetTap.WORKOUT_LOG, nudge = true)
+            return WidgetLine(WidgetIcon.WORKOUT, "$lead · try a workout", WidgetTap.WORKOUT_LOG, nudge = true)
         }
-        return WidgetLine(WidgetIcon.WALK, "$lead · a $minutes min walk $walkVerb", nudge = true)
+        return WidgetLine(WidgetIcon.WALK, "$lead · walk $minutes min", nudge = true)
     }
 
     /**
@@ -197,10 +197,10 @@ object WidgetLines {
         val today = Instant.fromEpochMilliseconds(nowMillis).toLocalDateTime(zone).date
         val midnight = today.plus(DatePeriod(days = 1)).atStartOfDayIn(zone).toEpochMilliseconds()
         return buildList {
-            bestLabel?.let { add(WidgetMoment(WidgetLine(WidgetIcon.DONE, "New personal best · $it"), midnight)) }
+            bestLabel?.let { add(WidgetMoment(WidgetLine(WidgetIcon.DONE, "New best · $it"), midnight)) }
             share?.let { (what, endMillis) ->
                 val until = minOf(endMillis + SHARE_MILLIS, midnight)
-                if (until > nowMillis) add(WidgetMoment(WidgetLine(WidgetIcon.DONE, "Your $what is ready to share"), until))
+                if (until > nowMillis) add(WidgetMoment(WidgetLine(WidgetIcon.DONE, "$what · ready to share"), until))
             }
         }
     }
