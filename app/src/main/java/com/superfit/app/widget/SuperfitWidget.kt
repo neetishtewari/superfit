@@ -56,11 +56,13 @@ class SuperfitWidget : GlanceAppWidget() {
         val hasCamera = context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)
         provideContent {
             // Read inside the composition so a running widget session redraws when the snapshot changes.
-            val snapshot by remember { snapshotChanges(context) }
-                .collectAsState(initial = WidgetSnapshotStore.load(context))
+            // The saved lines travel with the snapshot: a new line alone must still redraw.
+            val saved by remember { snapshotChanges(context) }
+                .collectAsState(initial = WidgetSnapshotStore.load(context) to WidgetSnapshotStore.loadLines(context))
+            val snapshot = saved.first
             val today = LocalDate.now().toString()
             // The second line for now; none before the app has written today's (or with no numbers yet).
-            val line = snapshot?.let { com.superfit.app.domain.WidgetLines.at(WidgetSnapshotStore.loadLines(context), System.currentTimeMillis()) }
+            val line = snapshot?.let { com.superfit.app.domain.WidgetLines.at(saved.second, System.currentTimeMillis()) }
             WidgetContent(context, widgetText(snapshot, today), line, hasCamera)
         }
     }
@@ -80,10 +82,10 @@ class SuperfitWidget : GlanceAppWidget() {
 }
 
 /** Emits the saved snapshot each time the dashboard or a meal change writes a new one. */
-private fun snapshotChanges(context: Context): Flow<WidgetSnapshot?> = callbackFlow {
+private fun snapshotChanges(context: Context): Flow<Pair<WidgetSnapshot?, String?>> = callbackFlow {
     val prefs = getUserSharedPrefs(context)
     val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key != null && key.startsWith("widget_")) trySend(WidgetSnapshotStore.load(context))
+        if (key != null && key.startsWith("widget_")) trySend(WidgetSnapshotStore.load(context) to WidgetSnapshotStore.loadLines(context))
     }
     prefs.registerOnSharedPreferenceChangeListener(listener)
     awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
