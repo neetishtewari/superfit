@@ -162,4 +162,24 @@ class WidgetLineTest {
         // Tomorrow: yesterday's lines are not shown.
         assertNull(WidgetLines.at(schedule, at(9, 0) + 24 * 3_600_000L, zone))
     }
+
+    @Test
+    fun linesFitTwoShortWidgetRows() {
+        // About 20 characters a row on a 3x1 widget with large phone text: stay within 36.
+        val cases = listOf(
+            balance(eaten = 1800, burned = 1250, good = 900),
+            balance(eaten = 3900, burned = 100, good = 1200),
+            balance(eaten = 3900, burned = 100, good = 1200, usualWorkout = true),
+            balance(eaten = 1500, burned = 50, good = 1500),
+            balance(eaten = 900, burned = 1500, good = 1000),
+            balance(burned = 1250, asOf = at(6)),
+            balance(burned = 1250, good = null)
+        )
+        for (hour in listOf(9, 12, 15, 18, 22)) {
+            for (c in cases) {
+                val text = WidgetLines.balance(c, at(hour), zone).text
+                assertTrue(text.length <= 36, "Too long for the widget: $text")
+            }
+        }
+    }
 }
