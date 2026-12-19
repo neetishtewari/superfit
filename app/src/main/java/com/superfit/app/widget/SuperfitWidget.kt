@@ -82,7 +82,7 @@ class SuperfitWidget : GlanceAppWidget() {
 }
 
 /** Emits the saved snapshot each time the dashboard or a meal change writes a new one. */
-private fun snapshotChanges(context: Context): Flow<Pair<WidgetSnapshot?, String?>> = callbackFlow {
+private fun snapshotChanges(context: Context): Flow<Pair<WidgetSnapshot?, List<com.superfit.app.domain.TimedWidgetLine>>> = callbackFlow {
     val prefs = getUserSharedPrefs(context)
     val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key != null && key.startsWith("widget_")) trySend(WidgetSnapshotStore.load(context) to WidgetSnapshotStore.loadLines(context))
