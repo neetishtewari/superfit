@@ -44,6 +44,7 @@ import java.time.LocalDate
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.launch
 
 /** Home-screen widget: calories left today, plus mic and camera buttons that open Superfit ready to log. */
 class SuperfitWidget : GlanceAppWidget() {
@@ -94,6 +95,16 @@ class SuperfitWidgetReceiver : GlanceAppWidgetReceiver() {
     override fun onEnabled(context: Context) {
         super.onEnabled(context)
         com.superfit.app.data.UsageEvents.widgetAdded()
+        // A freshly placed widget has no second line yet: work it out now rather than waiting
+        // for the next meal, workout or hourly health sync.
+        val pending = goAsync()
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            try {
+                WidgetLineRefresher.refresh(context.applicationContext)
+            } finally {
+                pending.finish()
+            }
+        }
     }
 }
 
