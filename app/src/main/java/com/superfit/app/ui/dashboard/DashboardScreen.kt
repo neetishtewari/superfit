@@ -639,6 +639,33 @@ fun DashboardScreen(
                                     }
                                 )
                             }
+                            // People who added the widget before it could update in the background:
+                            // explain once, then ask Health Connect on their tap.
+                            var askFresh by remember { mutableStateOf(false) }
+                            LaunchedEffect(Unit) {
+                                askFresh = !widgetPrefs.getBoolean(WIDGET_FRESH_ASKED, false) &&
+                                    WidgetPin.isPlaced(context) &&
+                                    viewModel.healthConnectManager.needsBackgroundPermission()
+                            }
+                            if (askFresh) {
+                                WidgetTipCard(
+                                    title = "Keep your widget up to date",
+                                    body = "Let Superfit read your steps, calories burned and workouts while it's closed, so the widget never shows old numbers.",
+                                    addLabel = "Allow",
+                                    countAsWidgetTip = false,
+                                    onAdd = {
+                                        com.superfit.app.data.UsageEvents.widgetTip("fresh_allow")
+                                        widgetPrefs.putBoolean(WIDGET_FRESH_ASKED, true)
+                                        askFresh = false
+                                        requestPermissionsLauncher.launch(setOf(com.superfit.app.data.HealthConnectManager.BACKGROUND_PERMISSION))
+                                    },
+                                    onNotNow = {
+                                        com.superfit.app.data.UsageEvents.widgetTip("fresh_not_now")
+                                        widgetPrefs.putBoolean(WIDGET_FRESH_ASKED, true)
+                                        askFresh = false
+                                    }
+                                )
+                            }
                             if (showWidgetGuide) {
                                 val setup = remember { com.superfit.app.widget.AndroidWidgetSetup(context.applicationContext) }
                                 com.superfit.app.ui.widget.WidgetGuideSheet(
@@ -803,3 +830,6 @@ private fun TodaySwitch(logType: String, onSelect: (String) -> Unit) {
         unseenActivity = unseen.isNotEmpty()
     )
 }
+
+/** Asked once whether Superfit may read while closed, for people who already had the widget. */
+private const val WIDGET_FRESH_ASKED = "widget_fresh_asked"

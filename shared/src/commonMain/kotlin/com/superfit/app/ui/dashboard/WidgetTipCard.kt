@@ -25,8 +25,17 @@ import com.superfit.app.theme.SuperfitTheme
 
 /** Home tip that offers to put the Superfit widget on the home screen (see WidgetTip for when). */
 @Composable
-fun WidgetTipCard(onAdd: () -> Unit, onNotNow: () -> Unit, modifier: Modifier = Modifier, addLabel: String = "Add") {
-    androidx.compose.runtime.LaunchedEffect(Unit) { com.superfit.app.data.UsageEvents.widgetTip("shown") }
+fun WidgetTipCard(
+    onAdd: () -> Unit,
+    onNotNow: () -> Unit,
+    modifier: Modifier = Modifier,
+    addLabel: String = "Add",
+    title: String = "Log without opening the app",
+    body: String = "Add Superfit to your home screen: calories left, how today's moving compares with a good day, and one-tap mic and camera.",
+    // The widget-offer events; another use of this card counts itself.
+    countAsWidgetTip: Boolean = true
+) {
+    androidx.compose.runtime.LaunchedEffect(Unit) { if (countAsWidgetTip) com.superfit.app.data.UsageEvents.widgetTip("shown") }
     Card(
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = SuperfitTheme.colors.cardBgTranslucent),
@@ -40,13 +49,13 @@ fun WidgetTipCard(onAdd: () -> Unit, onNotNow: () -> Unit, modifier: Modifier = 
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
-                text = "Log without opening the app",
+                text = title,
                 fontWeight = FontWeight.Bold,
                 color = SuperfitTheme.colors.textPrimary,
                 fontSize = 14.sp
             )
             Text(
-                text = "Add Superfit to your home screen: calories left, how today's moving compares with a good day, and one-tap mic and camera.",
+                text = body,
                 fontSize = 12.sp,
                 color = SuperfitTheme.colors.textSecondary
             )
@@ -60,7 +69,7 @@ fun WidgetTipCard(onAdd: () -> Unit, onNotNow: () -> Unit, modifier: Modifier = 
                 }
                 Button(
                     onClick = {
-                        com.superfit.app.data.UsageEvents.widgetTip("add")
+                        if (countAsWidgetTip) com.superfit.app.data.UsageEvents.widgetTip("add")
                         onAdd()
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = NeonMint, contentColor = androidx.compose.ui.graphics.Color.White),
