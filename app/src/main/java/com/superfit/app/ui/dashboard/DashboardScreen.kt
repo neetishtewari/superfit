@@ -640,31 +640,16 @@ fun DashboardScreen(
                                 )
                             }
                             // People who added the widget before it could update in the background:
-                            // explain once, then ask Health Connect on their tap.
-                            var askFresh by remember { mutableStateOf(false) }
+                            // ask Health Connect once, so their widget stops showing old numbers.
                             LaunchedEffect(Unit) {
-                                askFresh = !widgetPrefs.getBoolean(WIDGET_FRESH_ASKED, false) &&
+                                if (!widgetPrefs.getBoolean(WIDGET_FRESH_ASKED, false) &&
                                     WidgetPin.isPlaced(context) &&
                                     viewModel.healthConnectManager.needsBackgroundPermission()
-                            }
-                            if (askFresh) {
-                                WidgetTipCard(
-                                    title = "Keep your widget up to date",
-                                    body = "Let Superfit read your steps, calories burned and workouts while it's closed, so the widget never shows old numbers.",
-                                    addLabel = "Allow",
-                                    countAsWidgetTip = false,
-                                    onAdd = {
-                                        com.superfit.app.data.UsageEvents.widgetTip("fresh_allow")
-                                        widgetPrefs.putBoolean(WIDGET_FRESH_ASKED, true)
-                                        askFresh = false
-                                        requestPermissionsLauncher.launch(setOf(com.superfit.app.data.HealthConnectManager.BACKGROUND_PERMISSION))
-                                    },
-                                    onNotNow = {
-                                        com.superfit.app.data.UsageEvents.widgetTip("fresh_not_now")
-                                        widgetPrefs.putBoolean(WIDGET_FRESH_ASKED, true)
-                                        askFresh = false
-                                    }
-                                )
+                                ) {
+                                    widgetPrefs.putBoolean(WIDGET_FRESH_ASKED, true)
+                                    com.superfit.app.data.UsageEvents.widgetTip("fresh_asked")
+                                    requestPermissionsLauncher.launch(setOf(com.superfit.app.data.HealthConnectManager.BACKGROUND_PERMISSION))
+                                }
                             }
                             if (showWidgetGuide) {
                                 val setup = remember { com.superfit.app.widget.AndroidWidgetSetup(context.applicationContext) }
