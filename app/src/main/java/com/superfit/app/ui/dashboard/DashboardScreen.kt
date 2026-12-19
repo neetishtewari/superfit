@@ -646,7 +646,7 @@ fun DashboardScreen(
                                     WidgetPin.isPlaced(context) &&
                                     viewModel.healthConnectManager.needsBackgroundPermission()
                                 ) {
-                                    widgetPrefs.putBoolean(WIDGET_FRESH_ASKED, true)
+                                    widgetPrefs.edit { putBoolean(WIDGET_FRESH_ASKED, true) }
                                     com.superfit.app.data.UsageEvents.widgetTip("fresh_asked")
                                     requestPermissionsLauncher.launch(setOf(com.superfit.app.data.HealthConnectManager.BACKGROUND_PERMISSION))
                                 }
