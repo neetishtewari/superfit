@@ -121,7 +121,7 @@ object WidgetLines {
         val good = b.goodDayBurn
         val nudgeTime = local.hour in NUDGE_FROM_HOUR until NUDGE_UNTIL_HOUR
         if (good == null || good <= 0) return WidgetLine(WidgetIcon.WALK, "$burnedText")
-        if (burned >= good * 1.3) return WidgetLine(WidgetIcon.DONE, "Big moving day · ${Decimals.grouped(burned.toLong())} kcal")
+        if (burned >= good * 1.3) return WidgetLine(WidgetIcon.DONE, "Great movement · $burnedText")
 
         val bar = good * pace(minute)
         val over = b.eatenKcal - b.targetKcal
@@ -132,22 +132,22 @@ object WidgetLines {
         val eatenAhead = b.eatenKcal > 0 && b.eatenKcal > b.targetKcal * pace(minute) && burned < bar
         if (eatenAhead && nudgeTime) {
             val gap = maxOf(bar - burned, b.eatenKcal - b.targetKcal * pace(minute))
-            return gapLine("Ate ahead", gap, b)
+            return gapLine("Eating ahead", gap, b, "time for a workout")
         }
         if (burned < bar * 0.8 && nudgeTime) {
-            return gapLine("Low movement", bar - burned, b)
+            return gapLine("Low movement", bar - burned, b, "time for a workout")
         }
         if (burned >= bar * 0.8 && minute >= DAY_START_MIN + 60) {
-            return WidgetLine(WidgetIcon.DONE, "On par today · ${Decimals.grouped(burned.toLong())} kcal")
+            return WidgetLine(WidgetIcon.DONE, "On par · $burnedText")
         }
         return WidgetLine(WidgetIcon.WALK, burnedText)
     }
 
     /** "[lead] · walk 20 min", or a workout when the walk would be long or it's a usual workout day. */
-    private fun gapLine(lead: String, gapKcal: Double, b: WidgetBalance): WidgetLine {
+    private fun gapLine(lead: String, gapKcal: Double, b: WidgetBalance, workout: String = "try a workout"): WidgetLine {
         val minutes = walkMinutes(gapKcal, b.weightKg)
         if (minutes > MAX_WALK_MIN || b.usualWorkoutDay) {
-            return WidgetLine(WidgetIcon.WORKOUT, "$lead · try a workout", WidgetTap.WORKOUT_LOG, nudge = true)
+            return WidgetLine(WidgetIcon.WORKOUT, "$lead · $workout", WidgetTap.WORKOUT_LOG, nudge = true)
         }
         return WidgetLine(WidgetIcon.WALK, "$lead · walk $minutes min", nudge = true)
     }

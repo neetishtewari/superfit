@@ -70,7 +70,7 @@ class WidgetLineTest {
         // 14:30 is halfway: a good day has burned 300 by now.
         val line = WidgetLines.balance(balance(burned = 320), at(14, 30), zone)
         assertEquals(WidgetIcon.DONE, line.icon)
-        assertEquals("On par today · 320 kcal", line.text)
+        assertEquals("On par · 320 kcal burned", line.text)
         assertFalse(line.nudge)
     }
 
@@ -85,7 +85,7 @@ class WidgetLineTest {
     @Test
     fun bigGapOrUsualWorkoutDaySuggestsAWorkout() {
         val big = WidgetLines.balance(balance(burned = 0, good = 1200), at(16), zone)
-        assertEquals("Low movement · try a workout", big.text)
+        assertEquals("Low movement · time for a workout", big.text)
         assertEquals(WidgetTap.WORKOUT_LOG, big.tap)
         val usual = WidgetLines.balance(balance(burned = 200, usualWorkout = true), at(14, 30), zone)
         assertEquals(WidgetIcon.WORKOUT, usual.icon)
@@ -95,7 +95,7 @@ class WidgetLineTest {
     fun eatenAheadOfMoving() {
         // By 14:30 half the target (1050) is "on pace"; 1150 eaten is ahead, burn behind.
         val line = WidgetLines.balance(balance(eaten = 1150, burned = 200), at(14, 30), zone)
-        assertTrue(line.text.startsWith("Ate ahead · walk "), line.text)
+        assertTrue(line.text.startsWith("Eating ahead · walk "), line.text)
         assertTrue(line.text.endsWith(" min"), line.text)
     }
 
@@ -121,7 +121,7 @@ class WidgetLineTest {
 
     @Test
     fun bigMovingDay() {
-        assertEquals("Big moving day · 800 kcal", WidgetLines.balance(balance(burned = 800), at(12), zone).text)
+        assertEquals("Great movement · 800 kcal burned", WidgetLines.balance(balance(burned = 800), at(12), zone).text)
     }
 
     @Test
@@ -149,7 +149,7 @@ class WidgetLineTest {
         val schedule = WidgetLines.schedule(balance(burned = 320), shareOnly, now, zone)
         assertEquals("5.2 km run · ready to share", WidgetLines.at(schedule, at(10, 59), zone)?.text)
         // Three hours after the run ended (11:00), the balance line is back.
-        assertEquals("On par today · 320 kcal", WidgetLines.at(schedule, at(11, 0), zone)?.text)
+        assertEquals("On par · 320 kcal burned", WidgetLines.at(schedule, at(11, 0), zone)?.text)
     }
 
     @Test

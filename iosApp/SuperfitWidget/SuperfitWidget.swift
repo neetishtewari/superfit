@@ -76,7 +76,7 @@ struct MoveLine {
     let nudge: Bool
     let text: String
 
-    static let placeholder = MoveLine(from: .distantPast, icon: "DONE", tap: "ACTIVITY", nudge: false, text: "On par today · 420 kcal")
+    static let placeholder = MoveLine(from: .distantPast, icon: "DONE", tap: "ACTIVITY", nudge: false, text: "On par · 420 kcal burned")
 
     /// SF Symbols matching Android's Material icons.
     var symbol: String {
