@@ -132,13 +132,13 @@ object WidgetLines {
         val eatenAhead = b.eatenKcal > 0 && b.eatenKcal > b.targetKcal * pace(minute) && burned < bar
         if (eatenAhead && nudgeTime) {
             val gap = maxOf(bar - burned, b.eatenKcal - b.targetKcal * pace(minute))
-            return gapLine("Ahead on food", gap, b)
+            return gapLine("Ate ahead", gap, b)
         }
         if (burned < bar * 0.8 && nudgeTime) {
-            return gapLine("Below a good day", bar - burned, b)
+            return gapLine("Low movement", bar - burned, b)
         }
         if (burned >= bar * 0.8 && minute >= DAY_START_MIN + 60) {
-            return WidgetLine(WidgetIcon.DONE, "Like a good day · ${Decimals.grouped(burned.toLong())} kcal")
+            return WidgetLine(WidgetIcon.DONE, "On par today · ${Decimals.grouped(burned.toLong())} kcal")
         }
         return WidgetLine(WidgetIcon.WALK, burnedText)
     }
