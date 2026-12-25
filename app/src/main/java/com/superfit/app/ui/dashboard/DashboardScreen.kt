@@ -603,23 +603,6 @@ fun DashboardScreen(
                                 )
                             }
                             var showWidgetGuide by remember { mutableStateOf(false) }
-                            // Once the widget is on the home screen, ask Health Connect (once) to let
-                            // Superfit read while closed, so the widget's numbers stay fresh.
-                            var askBackgroundAfterPin by remember { mutableStateOf(false) }
-                            LaunchedEffect(askBackgroundAfterPin) {
-                                if (!askBackgroundAfterPin) return@LaunchedEffect
-                                repeat(60) {
-                                    kotlinx.coroutines.delay(1000)
-                                    if (WidgetPin.isPlaced(context)) {
-                                        if (viewModel.healthConnectManager.needsBackgroundPermission()) {
-                                            requestPermissionsLauncher.launch(setOf(com.superfit.app.data.HealthConnectManager.BACKGROUND_PERMISSION))
-                                        }
-                                        askBackgroundAfterPin = false
-                                        return@LaunchedEffect
-                                    }
-                                }
-                                askBackgroundAfterPin = false
-                            }
                             if (widgetTipEligible && !widgetTipHidden) {
                                 val canPin = remember { WidgetPin.canPin(context) }
                                 WidgetTipCard(
@@ -628,7 +611,6 @@ fun DashboardScreen(
                                         if (canPin && WidgetPin.requestPin(context)) {
                                             com.superfit.app.data.WidgetTip.added(widgetPrefs)
                                             widgetTipHidden = true
-                                            askBackgroundAfterPin = true
                                         } else {
                                             showWidgetGuide = true
                                         }
@@ -638,18 +620,6 @@ fun DashboardScreen(
                                         widgetTipHidden = true
                                     }
                                 )
-                            }
-                            // People who added the widget before it could update in the background:
-                            // ask Health Connect once, so their widget stops showing old numbers.
-                            LaunchedEffect(Unit) {
-                                if (!widgetPrefs.getBoolean(WIDGET_FRESH_ASKED, false) &&
-                                    WidgetPin.isPlaced(context) &&
-                                    viewModel.healthConnectManager.needsBackgroundPermission()
-                                ) {
-                                    widgetPrefs.edit { putBoolean(WIDGET_FRESH_ASKED, true) }
-                                    com.superfit.app.data.UsageEvents.widgetTip("fresh_asked")
-                                    requestPermissionsLauncher.launch(setOf(com.superfit.app.data.HealthConnectManager.BACKGROUND_PERMISSION))
-                                }
                             }
                             if (showWidgetGuide) {
                                 val setup = remember { com.superfit.app.widget.AndroidWidgetSetup(context.applicationContext) }
@@ -815,6 +785,3 @@ private fun TodaySwitch(logType: String, onSelect: (String) -> Unit) {
         unseenActivity = unseen.isNotEmpty()
     )
 }
-
-/** Asked once whether Superfit may read while closed, for people who already had the widget. */
-private const val WIDGET_FRESH_ASKED = "widget_fresh_asked"

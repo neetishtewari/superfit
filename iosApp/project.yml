@@ -9,7 +9,7 @@ settings:
   base:
     # The App Store version people see, and the build number (raised for every upload).
     MARKETING_VERSION: "1.7"
-    CURRENT_PROJECT_VERSION: "17"
+    CURRENT_PROJECT_VERSION: "18"
     # Neetish's Apple Developer team goes here (Xcode > Signing & Capabilities), not in the repo.
     DEVELOPMENT_TEAM: ""
 # Google's own Firebase iPhone SDK (Swift Package Manager). Products are added as each part
@@ -71,7 +71,6 @@ targets:
         com.apple.developer.healthkit: true
         com.apple.developer.healthkit.access: []
         # Apple Health wakes the app for new steps, calories and workouts (keeps the widget fresh).
-        com.apple.developer.healthkit.background-delivery: true
         # Shared with the widget only: today's calorie numbers and the widget's link key.
         com.apple.security.application-groups: [group.com.superfit.aifitness]
     info:
