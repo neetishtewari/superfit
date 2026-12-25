@@ -15,7 +15,7 @@ The Home AI coach card is empty until tapped, its tip is thin, refresh rewords t
 ## Behaviour
 - First open each day (when Today has loaded): show the rule-based tip at once, then the AI wording once. Never Idle for a user with data.
 - Tip = title (<=9 words), body (2-3 sentences, <=55 words), action (<=25 words, labelled today/tomorrow), two app-written support lines from other areas (one win where there is one), Why? unchanged.
-- Refresh: next-ranked subject not shown today; habits after findings; then start over.
+- Refresh: next-ranked subject not shown today; habits after findings (the habit list grows so it does not run out in a day). Always a different tip, even when today's was already read (Neetish, 25 Dec).
 - Auto-update at most once in the afternoon and once in the evening, only if something was logged since the tip was written.
 - Rank by priority, less a rest penalty that fades with days since last said. A subject returns early only when its fact changed.
 - Logging findings are the main tip only when no other finding exists.
