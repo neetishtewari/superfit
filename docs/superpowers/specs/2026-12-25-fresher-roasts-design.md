@@ -5,7 +5,7 @@ Status: awaiting Neetish's OK (asked 25 Dec). Plan: project file plans/coach-tip
 ## Causes (main 02b34c4)
 - `CardLines.ROAST_SYSTEM` names "the short distance, the gentle pace" as things to roast, and `CardLines.facts` gives pace with no usual pace, so every run is "slow".
 - Chat roast (`CoachChatContext` rule 14) uses snacks and takeaways as examples; treats rank high in the findings it sees; sleep is last night only.
-- No roast (workout, chat, "Try another", streak) is told what earlier roasts said.
+- Workout and streak roasts are never told about earlier ones; "Try another" sees only the last one. Chat may see earlier roasts in its recent conversation, but no rule says to avoid them.
 - Good days have no angle.
 
 ## Design
