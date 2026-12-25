@@ -40,8 +40,11 @@ data class DayLog(
     val tagsKnown: Boolean = false
 )
 
-/** HABIT is an everyday tip for a quiet day, not something seen in the logs. */
-enum class FindingKind { CONCERN, WIN, LOGGING, HABIT }
+/**
+ * HABIT is an everyday tip for a quiet day, not something seen in the logs. INSIGHT is something
+ * interesting in the logs that is neither good nor bad (CoachDiscoveries).
+ */
+enum class FindingKind { CONCERN, WIN, LOGGING, HABIT, INSIGHT }
 
 /**
  * One thing the coach noticed. [fact] and [meaning] are plain sentences shown to the user
@@ -92,6 +95,7 @@ data class CoachReport(
 object CoachPatternEngine {
 
     const val LOOKBACK_DAYS = 35
+    private const val ONE_SITTING_MS = 60 * 60_000L
     const val WEEKLY_TREAT_ALLOWANCE = 2
 
     /** Pattern checks on daily totals need at least this many complete days in the last week. */
@@ -182,6 +186,13 @@ object CoachPatternEngine {
     }
 
     /**
+     * True when several foods were all logged within one sitting, often the whole day at night. Their
+     * times then say when they were typed in, not when they were eaten.
+     */
+    fun loggedInOneGo(entries: List<NutritionEntryEntity>): Boolean =
+        entries.size >= 2 && entries.maxOf { it.timestamp } - entries.minOf { it.timestamp } <= ONE_SITTING_MS
+
+    /**
      * What a normal, fully logged day looks like for this person. The upper-middle of their
      * logged days is used because days with a forgotten meal pull the plain average down.
      * Kept within a sensible band around the target so a few odd days can't skew it.
@@ -250,7 +261,8 @@ object CoachPatternEngine {
         }
 
         // A main meal that's missing on most logged days: skipped on purpose, or eaten and not logged.
-        val loggedDays = lastTwoWeeks.filter { it.status != DayLogStatus.BLANK }
+        // A day logged in one go says nothing about which meals were eaten when.
+        val loggedDays = lastTwoWeeks.filter { it.status != DayLogStatus.BLANK && !loggedInOneGo(it.entries) }
         if (loggedDays.size >= 5) {
             val (slot, missing) = listOf(MealSlot.BREAKFAST, MealSlot.LUNCH, MealSlot.DINNER)
                 .map { s -> s to loggedDays.count { s !in it.mainMealsLogged } }
@@ -330,7 +342,7 @@ object CoachPatternEngine {
         }
 
         // Works even with gaps in logging: judge each logged main meal on its own.
-        val meals = lastWeek.flatMap { day ->
+        val meals = lastWeek.filterNot { loggedInOneGo(it.entries) }.flatMap { day ->
             day.entries.groupBy { slotOf(it.timestamp, zone) }
                 .filterKeys { it != MealSlot.SNACK }
                 .values.map { meal -> meal.sumOf { it.proteinG } }

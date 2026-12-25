@@ -1,6 +1,6 @@
 # Home coach tip that is useful on open
 
-Status: awaiting Neetish's OK. Plan with mock-ups: project file plans/coach-tip/index.html.
+Status: Neetish liked the examples (25 Dec); built, waiting for a phone test and release OK. Plan with mock-ups: project file plans/coach-tip/index.html.
 
 ## Why
 The Home AI coach card is empty until tapped, its tip is thin, refresh rewords the same subject, and some claims are wrong.
@@ -23,7 +23,7 @@ The Home AI coach card is empty until tapped, its tip is thin, refresh rewords t
 - Logging findings are the main tip only when no other finding exists.
 - Days whose meals were all logged within a short sitting are left out of missing-meal and per-meal protein checks.
 - Any number in the AI text that is absent from the prompt rejects the AI text; the rule-based tip stays.
-- New findings: top calorie foods, top protein foods, best/weakest rated meal, good days vs others, goal date, personal best/lift progress.
+- New findings: top calorie foods, top protein foods, best/weakest rated meal, what the best protein days share, a new personal best (`CoachDiscoveries`). The goal's progress stays with the weight findings.
 - Same shared code on Android and iPhone; evening notification uses title + action.
 
 ## Approaches

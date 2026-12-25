@@ -3,6 +3,7 @@ package com.superfit.app.domain
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.minus
+import kotlinx.datetime.plus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -118,35 +119,87 @@ class CoachingEngineTest {
     }
 
     @Test
+    fun `another tip the same day is always on another subject`() {
+        val r = report(listOf(finding("protein_low", 92), finding("veg_low", 60)))
+        var memory = emptyList<CoachMemoryEntry>()
+        val shown = (1..12).map {
+            CoachingEngine.chooseFocus(r, memory, today).also { f ->
+                memory = CoachMemory.remember(memory, CoachMemoryEntry(today, f.id, f.kind, "headline"))
+            }.id
+        }
+        // Two findings and eight habits, then the one seen longest ago; never the same twice in a row.
+        assertEquals(10, shown.take(10).distinct().size)
+        assertEquals(shown.take(2), shown.takeLast(2))
+        // A new coach style writes the same tip again.
+        assertEquals("veg_low", CoachingEngine.chooseFocus(r, memory, today, keep = "veg_low").id)
+    }
+
+    @Test
+    fun `the top subject does not come back every few days`() {
+        val r = report(listOf(finding("protein_low", 92), finding("veg_low", 60), finding("topprotein_foods", 57, FindingKind.INSIGHT), finding("steps_good", 50, FindingKind.WIN)))
+        var memory = emptyList<CoachMemoryEntry>()
+        val days = (0..13).map { d ->
+            val date = today.plus(d, DateTimeUnit.DAY)
+            CoachingEngine.chooseFocus(r, memory, date).also { f -> memory = CoachMemory.remember(memory, CoachMemoryEntry(date, f.id, f.kind, "h")) }.id
+        }
+        assertTrue(days.toString(), days.count { it == "protein_low" } in 2..3)
+        assertTrue(days.toString(), days.zipWithNext().none { (a, b) -> a == b })
+        assertTrue(days.toString(), days.distinct().size >= 6)
+    }
+
+    @Test
+    fun `gaps in the log only lead when there is nothing better to say`() {
+        val r = report(listOf(finding("logging_gaps", 99, FindingKind.LOGGING), finding("steps_down", 50)))
+        assertEquals("steps_down", CoachingEngine.chooseFocus(r, listOf(said(2, "habit_water", FindingKind.HABIT)), today).id)
+    }
+
+    @Test
     fun `reads the AI reply, with or without code fences`() {
         val focus = finding("protein_low", 92)
-        val plain = CoachingEngine.parseResponse("""{"headline":"**Protein is short** again.","action":"Add eggs at dinner."}""", focus, listOf("why"))
-        assertEquals("**Protein is short** again.", plain.headline)
+        val plain = CoachingEngine.parseResponse(
+            """{"title":"Protein is short again.","body":"**72g** on most days. Eggs fix it.","action":"Add eggs at dinner."}""",
+            focus,
+            listOf("why"),
+            "about 72g a day"
+        )
+        assertEquals("Protein is short again", plain.headline)
+        assertEquals("**72g** on most days. Eggs fix it.", plain.body)
         assertEquals("Add eggs at dinner.", plain.action)
         assertEquals("protein_low", plain.focusId)
 
-        val fenced = CoachingEngine.parseResponse("```json\n{\"headline\":\"Hi\",\"action\":\"\"}\n```", focus, emptyList())
+        val fenced = CoachingEngine.parseResponse("```json\n{\"title\":\"Hi\",\"body\":\"There\",\"action\":\"\"}\n```", focus, emptyList())
         assertEquals("Hi", fenced.headline)
         assertEquals("tip for protein_low", fenced.action)
     }
 
     @Test
-    fun `falls back to the plain summary when the reply is unusable`() {
+    fun `falls back to the plain summary when the reply is unusable or makes up a number`() {
         val focus = finding("protein_low", 92)
-        val insight = CoachingEngine.parseResponse("{not json", focus, listOf("fact", "meaning"))
-        assertEquals("fact for protein_low", insight.headline)
-        assertEquals("tip for protein_low", insight.action)
-        assertEquals(listOf("meaning"), insight.why)
+        val why = listOf("fact", "meaning", "based on 5 days")
+        val broken = CoachingEngine.parseResponse("{not json", focus, why)
+        assertEquals("Protein has been running low", broken.headline)
+        assertEquals("fact for protein_low meaning for protein_low", broken.body)
+        assertEquals("tip for protein_low", broken.action)
+        assertEquals(listOf("based on 5 days"), broken.why)
+
+        fun reply(body: String, action: String) = CoachingEngine.parseResponse("""{"title":"T","body":"$body","action":"$action"}""", focus, why, "averaged 1,420 kcal")
+        assertEquals("You averaged 1420 kcal.", reply("You averaged 1420 kcal.", "Eat well.").body)
+        assertEquals(broken.body, reply("You averaged 1500 kcal.", "Eat well.").body)
+        // A made-up number in the action only costs the action.
+        assertEquals("You averaged 1,420 kcal.", reply("You averaged 1,420 kcal.", "Have 45g more.").body)
+        assertEquals("tip for protein_low", reply("You averaged 1,420 kcal.", "Have 45g more.").action)
     }
 
     @Test
-    fun `memory survives a round trip and keeps one entry per day`() {
+    fun `memory survives a round trip and keeps every subject of the day once`() {
         val first = CoachMemory.remember(emptyList(), CoachMemoryEntry(today, "veg_low", FindingKind.CONCERN, "Eat\tmore\nveg"))
-        val replaced = CoachMemory.remember(first, CoachMemoryEntry(today, "protein_low", FindingKind.CONCERN, "Protein"))
-        val withOlder = CoachMemory.remember(replaced, CoachMemoryEntry(today.minus(1, DateTimeUnit.DAY), "sleep_low", FindingKind.CONCERN, "Sleep"))
+        val second = CoachMemory.remember(first, CoachMemoryEntry(today, "protein_low", FindingKind.CONCERN, "Protein"))
+        val again = CoachMemory.remember(second, CoachMemoryEntry(today, "protein_low", FindingKind.CONCERN, "Protein again"))
+        val withOlder = CoachMemory.remember(again, CoachMemoryEntry(today.minus(1, DateTimeUnit.DAY), "sleep_low", FindingKind.CONCERN, "Sleep"))
 
         val decoded = CoachMemory.decode(CoachMemory.encode(withOlder))
-        assertEquals(listOf("protein_low", "sleep_low"), decoded.map { it.focusId })
+        assertEquals(listOf("protein_low", "veg_low", "sleep_low"), decoded.map { it.focusId })
+        assertEquals("Protein again", decoded.first().headline)
         assertEquals(today, decoded.first().date)
         assertEquals(FindingKind.CONCERN, decoded.first().focusKind)
         assertEquals("Eat more veg", CoachMemory.decode(CoachMemory.encode(first)).single().headline)

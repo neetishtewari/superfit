@@ -316,7 +316,10 @@ fun NutrientLedgerCard(state: DashboardUiState.Success) {
 @Composable
 fun CoachInsightsCard(
     coachingState: CoachingInsightState,
-    onRefresh: () -> Unit,
+    /** Another tip, on a subject not shown today; [moreLeft] says how many more today. */
+    onAnother: () -> Unit,
+    moreLeft: Int,
+    onRetry: () -> Unit,
     onOpenChat: (() -> Unit)?,
     onRoast: (() -> Unit)? = null
 ) {
@@ -350,48 +353,16 @@ fun CoachInsightsCard(
                     color = ThemeTextPrimary
                 )
             }
-
-            val isCoachingLoading = coachingState is CoachingInsightState.Loading
-            val infiniteTransition = rememberInfiniteTransition(label = "RefreshRotation")
-            val rotationAngle by if (isCoachingLoading) {
-                infiniteTransition.animateFloat(
-                    initialValue = 0f,
-                    targetValue = 360f,
-                    animationSpec = infiniteRepeatable(
-                        animation = tween(1200, easing = LinearEasing),
-                        repeatMode = RepeatMode.Restart
-                    ),
-                    label = "Rotation"
-                )
-            } else {
-                remember { mutableStateOf(0f) }
-            }
-
-            IconButton(
-                onClick = onRefresh,
-                modifier = Modifier.rotate(rotationAngle),
-                enabled = !isCoachingLoading,
-                colors = IconButtonDefaults.iconButtonColors(
-                    contentColor = ThemeTertiaryAccent
-                )
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Refresh,
-                    contentDescription = "New tip"
-                )
-            }
         }
 
         when (val cState = coachingState) {
             CoachingInsightState.Idle -> {
                 Text(
-                    text = "Your coach looks at your last few weeks of meals, steps, sleep and workouts and tells you the one thing that matters most right now.",
+                    text = "Your coach looks at your meals, steps, sleep and workouts and tells you what matters most right now. Log your first meal below and your first tip will show up here.",
                     color = ThemeTextTertiary,
-                    fontSize = 13.sp
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp
                 )
-                TextButton(onClick = onRefresh) {
-                    Text("Get today's tip", color = ThemeTertiaryAccent, fontWeight = FontWeight.Bold)
-                }
             }
             CoachingInsightState.Loading -> {
                 Box(
@@ -421,12 +392,31 @@ fun CoachInsightsCard(
                 val insight = cState.insight
                 var showWhy by remember(insight) { mutableStateOf(false) }
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(
-                        text = boldMarkdown(insight.headline),
-                        color = ThemeTextPrimary,
-                        fontSize = 15.sp,
-                        lineHeight = 21.sp
-                    )
+                    if (insight.body.isBlank()) {
+                        // A tip saved by an older version: one text without a title.
+                        Text(
+                            text = boldMarkdown(insight.headline),
+                            color = ThemeTextPrimary,
+                            fontSize = 15.sp,
+                            lineHeight = 21.sp
+                        )
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = insight.headline,
+                                color = ThemeTextPrimary,
+                                fontSize = 17.sp,
+                                lineHeight = 23.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = boldMarkdown(insight.body),
+                                color = ThemeTextPrimary,
+                                fontSize = 14.sp,
+                                lineHeight = 20.sp
+                            )
+                        }
+                    }
                     if (insight.action.isNotBlank()) {
                         Column(
                             modifier = Modifier
@@ -437,7 +427,7 @@ fun CoachInsightsCard(
                             verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             Text(
-                                text = "Today",
+                                text = if (insight.forTomorrow) "Tomorrow" else "Today",
                                 color = ThemeTertiaryAccent,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold
@@ -448,6 +438,14 @@ fun CoachInsightsCard(
                                 fontSize = 14.sp,
                                 lineHeight = 19.sp
                             )
+                        }
+                    }
+                    if (insight.also.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("Also in your logs", color = ThemeTextTertiary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            insight.also.forEach { line ->
+                                Text(text = "• $line", color = ThemeTextPrimary, fontSize = 13.sp, lineHeight = 18.sp)
+                            }
                         }
                     }
                     if (insight.why.isNotEmpty()) {
@@ -506,7 +504,7 @@ fun CoachInsightsCard(
                         )
                     }
                     Button(
-                        onClick = onRefresh,
+                        onClick = onRetry,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = EnergeticCoral.copy(alpha = 0.15f),
                             contentColor = EnergeticCoral
@@ -551,6 +549,23 @@ fun CoachInsightsCard(
                     Spacer(Modifier.width(6.dp))
                     Text("Roast", style = MaterialTheme.typography.labelLarge, maxLines = 1)
                 }
+            }
+        }
+        if (coachingState is CoachingInsightState.Success) {
+            if (moreLeft > 0) {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = onAnother)
+                        .heightIn(min = 40.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(Icons.Default.Refresh, contentDescription = null, tint = ThemeTertiaryAccent, modifier = Modifier.size(18.dp))
+                    Text("Another tip · $moreLeft left today", color = ThemeTertiaryAccent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
+            } else {
+                Text("No more new tips today", color = ThemeTextTertiary, fontSize = 13.sp)
             }
         }
         HealthSourcesLink(topics = HealthTopic.entries, label = "Not medical advice · Sources")

@@ -65,6 +65,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
 import androidx.core.content.ContextCompat
 import androidx.health.connect.client.PermissionController
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.superfit.app.data.NutritionEntryEntity
 import com.superfit.app.data.WorkoutEntryEntity
@@ -323,6 +324,14 @@ fun DashboardScreen(
     // The workout from the ready-to-share card, marked done once its card is shared.
     var shareOfferWorkout by remember { mutableStateOf<com.superfit.app.domain.WorkoutView?>(null) }
     val shareOffer by viewModel.shareOffer.collectAsState()
+
+    // Today's coach tip as soon as the numbers are in, when coming back to the app, and once a new
+    // person logs their first meal.
+    val nothingLogged = (dashboardState as? DashboardUiState.Success)?.nutritionList?.isEmpty()
+    LifecycleResumeEffect(nothingLogged) {
+        if (nothingLogged != null) viewModel.showCoachTip()
+        onPauseOrDispose { }
+    }
 
     // Auto sync on entry
     LaunchedEffect(Unit) {
@@ -694,7 +703,9 @@ fun DashboardScreen(
                             // 4. AI Daily Coach Insights Card
                             CoachInsightsCard(
                                 coachingState = coachingState,
-                                onRefresh = { viewModel.refreshCoachingInsight() },
+                                onAnother = viewModel::anotherCoachTip,
+                                moreLeft = viewModel.moreTipsLeft.collectAsState().value,
+                                onRetry = viewModel::showCoachTip,
                                 onOpenChat = { onOpenCoach(false) },
                                 onRoast = { onOpenCoach(true) }
                             )

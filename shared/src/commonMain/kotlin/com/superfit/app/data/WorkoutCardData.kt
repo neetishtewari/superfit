@@ -7,11 +7,14 @@ import com.superfit.app.domain.BodyArea
 import com.superfit.app.domain.CardChip
 import com.superfit.app.domain.CardCount
 import com.superfit.app.domain.CardLines
+import com.superfit.app.domain.CardStat
 import com.superfit.app.domain.CoachStyle
 import com.superfit.app.domain.GoalForecast
 import com.superfit.app.domain.HeartSample
 import com.superfit.app.domain.LocalFormat
 import com.superfit.app.domain.PhysiologyEngine
+import com.superfit.app.domain.RoastAngles
+import com.superfit.app.domain.RoastPicker
 import com.superfit.app.domain.ShareCard
 import com.superfit.app.domain.ShareCards
 import com.superfit.app.domain.ShareJourney
@@ -26,6 +29,7 @@ import com.superfit.app.domain.StrengthLog
 import com.superfit.app.domain.WeekMark
 import com.superfit.app.domain.WorkoutHeart
 import com.superfit.app.domain.WorkoutMoments
+import com.superfit.app.domain.WorkoutRoastFacts
 import com.superfit.app.domain.WorkoutSets
 import com.superfit.app.domain.WorkoutView
 import com.superfit.app.domain.currentAge
@@ -64,6 +68,8 @@ class WorkoutCardData(
     private val heartRate: suspend (sourcePackage: String, start: Long, end: Long) -> List<HeartSample>?,
     private val zone: () -> TimeZone = { TimeZone.currentSystemDefault() }
 ) {
+
+    private val roasts = RoastStore(userPrefs)
 
     suspend fun enrich(card: ShareCard.Activity): ShareCard.Activity {
         if (card.workout == null && card.voice == null) return card
@@ -118,10 +124,11 @@ class WorkoutCardData(
         // LINES_VERSION goes up when the prompts change, so older saved lines are written again.
         val key = listOf(LINES_VERSION, chip.key, cardKey(card), style.name).joinToString("|")
         share.savedLine(key)?.let { return it }
+        if (chip == CardChip.ROAST) return workoutRoast(card)?.also { share.saveLine(key, it) }
         val facts = CardLines.facts(card, card.weekCount)
         // v3: runs, walks, swims and rides are counted apart from other workouts.
-        val system = (if (chip == CardChip.COACH) CardLines.COACH_SYSTEM else CardLines.ROAST_SYSTEM).trimIndent() + style.instruction()
-        val maxWords = if (chip == CardChip.COACH) CardLines.COACH_MAX_WORDS else CardLines.ROAST_MAX_WORDS
+        val system = CardLines.COACH_SYSTEM.trimIndent() + style.instruction()
+        val maxWords = CardLines.COACH_MAX_WORDS
         repeat(2) {
             val raw = try {
                 Ai.generate(prompt = CardLines.prompt(facts), systemInstructionText = system, isJson = false)
@@ -138,6 +145,41 @@ class WorkoutCardData(
         }
         return null
     }
+
+    /**
+     * A roast of this workout about one thing that is true of it: compared with their own usual, their
+     * night's sleep, their routine. Food only ever as what powered it.
+     */
+    private suspend fun workoutRoast(card: ShareCard.Activity): String? {
+        val zone = zone()
+        val workout = card.workout
+        val start = workout?.startTime ?: card.voice?.timestamp ?: return null
+        val bmr = safe("profile") { log.getProfile() }?.let { PhysiologyEngine.calculateBmr(it) } ?: 0.0
+        val day = dateOf(start, zone)
+        val areas = card.strength
+        val angles = RoastAngles.forWorkout(
+            WorkoutRoastFacts(
+                noun = if (workout == null || workout.title == "Workout") "workout" else workout.noun,
+                workout = workout,
+                startTime = start,
+                timed = workout != null,
+                earlier = safe("imported workouts") { importedViews(bmr) }.orEmpty(),
+                weekCount = card.weekCount,
+                sleepHours = safe("sleep") { log.getAllSleepTelemetry().firstOrNull { it.date == day.toString() } }?.let { it.sleepDurationSeconds / 3600.0 },
+                meals = safe("meals") { log.getAllNutritionEntries() }.orEmpty(),
+                trainedAreas = areas?.today.orEmpty().map { it.label },
+                skippedAreas = areas?.let { StrengthCardDetail.SHOWN - it.today - it.thisWeek }.orEmpty().map { it.label }
+            ),
+            zone
+        )
+        val today = Now.today()
+        val angle = RoastPicker.pick(angles, roasts.memory(), today)
+        val line = roasts.write(CardLines.ROAST_SYSTEM.trimIndent() + CoachStyle.ROAST.instruction(), CardLines.roastFacts(card, card.weekCount), angle, CardLines.ROAST_MAX_WORDS)
+        return line?.also { roasts.remember(today, angle?.family ?: "other", it) }
+    }
+
+    /** "Try another" on a day's roast card: the next thing worth roasting, never the last joke again. */
+    suspend fun anotherDayRoast(roast: String, pool: List<CardStat>): String? = RoastCardData.again(share, roasts, roast, pool)
 
     /**
      * The streak in numbers for the streak card: goal progress during it, steps, distance and workouts,
@@ -182,8 +224,15 @@ class WorkoutCardData(
         val facts = StreakCard.facts(summary, chips)
         val key = listOf("streak", LINES_VERSION, chip.key, Now.today().toString(), facts.hashCode().toString(), style.name).joinToString("|")
         share.savedLine(key)?.let { return it }
-        val system = (if (chip == StreakChip.COACH) StreakCard.COACH_SYSTEM else StreakCard.ROAST_SYSTEM).trimIndent() + style.instruction()
-        val maxWords = if (chip == StreakChip.COACH) CardLines.COACH_MAX_WORDS else CardLines.ROAST_MAX_WORDS
+        if (chip == StreakChip.ROAST) {
+            val line = roasts.write(StreakCard.ROAST_SYSTEM.trimIndent() + style.instruction(), facts, null, CardLines.ROAST_MAX_WORDS)
+            return line?.also {
+                share.saveLine(key, it)
+                roasts.remember(Now.today(), "streak_card", it)
+            }
+        }
+        val system = StreakCard.COACH_SYSTEM.trimIndent() + style.instruction()
+        val maxWords = CardLines.COACH_MAX_WORDS
         repeat(2) {
             val raw = try {
                 Ai.generate(prompt = CardLines.prompt(facts), systemInstructionText = system, isJson = false)
@@ -383,6 +432,6 @@ class WorkoutCardData(
     private companion object {
         const val TAG = "WorkoutCardData"
         const val DAY = 86_400_000L
-        const val LINES_VERSION = "v3"
+        const val LINES_VERSION = "v4"
     }
 }
