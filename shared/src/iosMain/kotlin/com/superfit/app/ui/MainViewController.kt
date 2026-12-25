@@ -357,13 +357,6 @@ private fun IosRoot(
                 if (state is DashboardUiState.Success) widget.publish(today.day, state)
             }
         }
-        // Apple Health's background wakes (new steps, calories or a workout) refresh it too.
-        DisposableEffect(today, shareHost) {
-            IosWidgetRefresh.attach {
-                today.refreshForWidget(shareHost.prefs)?.let(widget::publishLines)
-            }
-            onDispose { IosWidgetRefresh.attach(null) }
-        }
         // Its second line: today against a good day, a new best or a workout to share. Worked out
         // once the numbers settle, as they change in bursts.
         LaunchedEffect(today, shareHost) {
