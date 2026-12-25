@@ -507,17 +507,6 @@ class TodayModel(
     }
 
     /**
-     * Apple Health has new steps, calories or a workout while Superfit is in the background: read
-     * them, then the widget's second line. Null when Today hasn't loaded or health isn't connected.
-     */
-    suspend fun refreshForWidget(share: ShareCardPrefs): String? {
-        val askedBefore = HealthSync.EARLIER_KEYS.any { prefs.getBoolean(it, false) }
-        val source = health?.takeIf { healthAvailable && (_healthAsked.value || askedBefore) } ?: return null
-        readHealth(source)
-        return widgetLines(share)
-    }
-
-    /**
      * The home-screen widget's second line for the rest of today (WidgetLines.encode), from what's
      * saved now: today's burn and food against a good day, a new best or a workout to share.
      */
