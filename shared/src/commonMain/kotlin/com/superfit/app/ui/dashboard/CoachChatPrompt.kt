@@ -2,6 +2,7 @@ package com.superfit.app.ui.dashboard
 
 import com.superfit.app.data.ActivityTelemetryEntity
 import com.superfit.app.data.NutritionEntryEntity
+import com.superfit.app.data.RoastStore
 import com.superfit.app.data.SleepTelemetryEntity
 import com.superfit.app.data.WeightEntryEntity
 import com.superfit.app.data.WorkoutEntryEntity
@@ -12,15 +13,25 @@ import com.superfit.app.domain.CoachChatContext
 import com.superfit.app.domain.CoachInsight
 import com.superfit.app.domain.CoachNote
 import com.superfit.app.domain.CoachPatternEngine
+import com.superfit.app.domain.CoachReport
 import com.superfit.app.domain.CoachStyle
 import com.superfit.app.domain.CoachingEngine
 import com.superfit.app.domain.Decimals
 import com.superfit.app.domain.MealTags
 import com.superfit.app.domain.PersonalNutrition
+import com.superfit.app.domain.RoastAngle
+import com.superfit.app.domain.RoastAngles
+import com.superfit.app.domain.RoastEntry
+import com.superfit.app.domain.RoastLines
+import com.superfit.app.domain.RoastPicker
 import com.superfit.app.domain.ScaleReading
 import com.superfit.app.domain.currentAge
+import kotlin.time.ExperimentalTime
+import kotlin.time.Instant
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
 
 /** Everything the coach chat's instructions are written from, as each app reads it. */
 data class CoachChatFacts(
@@ -47,10 +58,16 @@ data class CoachChatFacts(
     val notes: List<CoachNote>,
     val todayTip: CoachInsight?,
     /** The conversation before this question, without error lines. */
-    val conversation: List<ChatEntry>
+    val conversation: List<ChatEntry>,
+    /** Set when they asked for a roast: what it's about, and the ones they already got. */
+    val roast: RoastAsk? = null
 )
 
+/** One roast to write: its [angle] (null when nothing stands out) and earlier roasts to stay away from. */
+data class RoastAsk(val angle: RoastAngle?, val recent: List<RoastEntry>)
+
 /** The coach chat's instructions, the same on Android and iPhone: live numbers, the person's own logs and notes, and the rules. */
+@OptIn(ExperimentalTime::class)
 object CoachChatPrompt {
 
     fun instruction(facts: CoachChatFacts, style: CoachStyle = CoachStyle.current): String {
@@ -85,22 +102,7 @@ object CoachChatPrompt {
             "no smart scale data"
         }
 
-        val report = CoachPatternEngine.analyze(
-            today = facts.today,
-            now = facts.now,
-            weightKg = profile.weightKg,
-            goal = profile.goal,
-            targets = macroTargets,
-            maintenanceCalories = if (facts.customMacros) null else state.tdee,
-            nutrition = facts.allNutrition,
-            workouts = facts.workouts,
-            activity = facts.activity,
-            sleep = facts.sleep,
-            weights = facts.weights,
-            targetWeightKg = profile.targetWeightKg,
-            age = profile.currentAge(),
-            stepGoal = facts.stepGoal
-        )
+        val report = report(facts)
 
         val live = """
             You are Superfit AI Coach, a friendly, knowledgeable personal trainer and nutrition coach who knows this user well.
@@ -131,7 +133,53 @@ object CoachChatPrompt {
             earlierTopics = CoachChat.earlierTopics(facts.conversation, facts.nowMs)
         )
 
-        return listOf(live, personal, CoachingEngine.chatContext(report).trim(), CoachChatContext.RULES + style.instruction())
+        val roast = facts.roast?.let { (RoastLines.angleText(it.angle) + RoastLines.avoidText(it.recent)).trim() }.orEmpty()
+        return listOf(live, personal, CoachingEngine.chatContext(report).trim(), roast, CoachChatContext.RULES + style.instruction())
+            .filter { it.isNotEmpty() }
             .joinToString("\n\n")
+    }
+
+    /** What the roast is about today, and what's left for "Try another" (saved in [store]). */
+    fun withRoast(facts: CoachChatFacts, store: RoastStore): CoachChatFacts {
+        val zone = TimeZone.currentSystemDefault()
+        val memory = store.memory()
+        val angles = RoastAngles.forDay(
+            today = facts.today,
+            hour = facts.now.hour,
+            report = report(facts),
+            nutrition = facts.allNutrition,
+            workoutDays = facts.workouts.groupingBy { Instant.fromEpochMilliseconds(it.timestamp).toLocalDateTime(zone).date }.eachCount(),
+            stepsByDate = facts.activity.mapNotNull { a -> runCatching { LocalDate.parse(a.date) }.getOrNull()?.let { it to a.steps } }.toMap(),
+            sleepHours = facts.sleep.mapNotNull { s -> runCatching { LocalDate.parse(s.date) }.getOrNull()?.let { it to s.sleepDurationSeconds / 3600.0 } }.toMap(),
+            targets = facts.state.macroTargets,
+            stepGoal = facts.stepGoal,
+            memory = memory,
+            zone = zone
+        )
+        val ordered = RoastPicker.order(angles, memory, facts.today)
+        store.saveAngles(facts.today, ordered)
+        return facts.copy(roast = RoastAsk(ordered.firstOrNull(), memory))
+    }
+
+    private fun report(facts: CoachChatFacts): CoachReport {
+        val state = facts.state
+        val profile = state.profile
+        return CoachPatternEngine.analyze(
+
+            today = facts.today,
+            now = facts.now,
+            weightKg = profile.weightKg,
+            goal = profile.goal,
+            targets = state.macroTargets,
+            maintenanceCalories = if (facts.customMacros) null else state.tdee,
+            nutrition = facts.allNutrition,
+            workouts = facts.workouts,
+            activity = facts.activity,
+            sleep = facts.sleep,
+            weights = facts.weights,
+            targetWeightKg = profile.targetWeightKg,
+            age = profile.currentAge(),
+            stepGoal = facts.stepGoal
+        )
     }
 }

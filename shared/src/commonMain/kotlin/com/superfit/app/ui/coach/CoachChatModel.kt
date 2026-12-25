@@ -3,6 +3,7 @@ package com.superfit.app.ui.coach
 import com.superfit.app.data.CloudBackup
 import com.superfit.app.data.CloudBackupLocal
 import com.superfit.app.data.Now
+import com.superfit.app.data.RoastStore
 import com.superfit.app.data.UsageEvents
 import com.superfit.app.domain.Ai
 import com.superfit.app.domain.AiChatTurn
@@ -91,8 +92,11 @@ class CoachChatModel(
                     addError("Your day is still loading. Try again in a moment.")
                     return@launch
                 }
+                val roasting = CoachChat.isRoastRequest(question)
+                val roasts = RoastStore(today.prefs)
+                val asked = if (roasting) CoachChatPrompt.withRoast(facts, roasts) else facts
                 val history = CoachChat.historyForAi(before, clock()).map { AiChatTurn(fromUser = it.fromUser, text = it.text) }
-                val raw = Ai.chat(systemInstructionText = CoachChatPrompt.instruction(facts, CoachChat.styleFor(question, CoachStyle.current)), history = history, message = question)
+                val raw = Ai.chat(systemInstructionText = CoachChatPrompt.instruction(asked, CoachChat.styleFor(question, CoachStyle.current)), history = history, message = question)
                 val reply = CoachChat.parseReply(raw)
                 val coachEntry = ChatEntry(
                     id = newId(),
@@ -104,6 +108,7 @@ class CoachChatModel(
                 )
                 _messages.value = _messages.value + coachEntry
                 persist()
+                if (roasting && !reply.offTopic) roasts.remember(facts.today, asked.roast?.angle?.family ?: "other", coachEntry.text)
                 if (reply.offTopic) UsageEvents.coachOffTopic() else rememberFrom(question, coachEntry)
             } catch (e: CancellationException) {
                 throw e

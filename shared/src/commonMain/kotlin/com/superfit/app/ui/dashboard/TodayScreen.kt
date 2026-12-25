@@ -86,6 +86,10 @@ fun TodayScreen(
     val stepGoal by model.stepGoal.collectAsState()
     val stepGoalNoteDismissedOn by model.stepGoalNoteDismissedOn.collectAsState()
     val coaching by model.coaching.collectAsState()
+    val moreTipsLeft by model.moreTipsLeft.collectAsState()
+    // Today's tip as soon as the numbers are in, and again once a new person logs their first meal.
+    val nothingLogged = (state as? DashboardUiState.Success)?.nutritionList?.isEmpty()
+    LaunchedEffect(model, nothingLogged) { if (nothingLogged != null) model.showCoachTip() }
     val healthAsked by model.healthAsked.collectAsState()
     val distanceKm by model.distanceKm.collectAsState()
     val exerciseMinutes by model.exerciseMinutes.collectAsState()
@@ -320,7 +324,9 @@ fun TodayScreen(
                     // Coach chat joins in a later step, so the card offers today's tip only for now.
                     CoachInsightsCard(
                         coachingState = coaching,
-                        onRefresh = model::refreshCoachingInsight,
+                        onAnother = model::anotherCoachTip,
+                        moreLeft = moreTipsLeft,
+                        onRetry = model::showCoachTip,
                         onOpenChat = onOpenCoach?.let { open -> { open(false) } },
                         onRoast = onOpenCoach?.let { open -> { open(true) } }
                     )

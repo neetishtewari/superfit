@@ -345,7 +345,12 @@ private fun IosRoot(
                 queue = NSOperationQueue.mainQueue
             ) { _ ->
                 // Back on a new day: a fresh Today reads the health app itself.
-                if (Now.today() != day) day = Now.today() else today.syncHealth()
+                if (Now.today() != day) {
+                    day = Now.today()
+                } else {
+                    today.syncHealth()
+                    today.showCoachTip()
+                }
                 // Back from the phone's Settings: notifications may have been turned on or off.
                 if (ReminderPlan.enabled(IosPrefs.forUser(uid))) reminderSync.checkAllowed()
             }

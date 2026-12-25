@@ -474,7 +474,7 @@ fun ShareCardSheet(card: ShareCard, onDismiss: () -> Unit, onShared: () -> Unit 
                                     againBusy = true
                                     scope.launch {
                                         val fresh = try {
-                                            RoastCardData.again(cardPrefs, old, roastCard.pool)
+                                            host.workoutCards?.anotherDayRoast(old, roastCard.pool)
                                         } finally {
                                             againBusy = false
                                         }

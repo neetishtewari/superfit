@@ -1,7 +1,6 @@
 package com.superfit.app.ui.dashboard
 
 import com.superfit.app.data.ActivityTelemetryEntity
-import com.superfit.app.data.CoachInsightStore
 import com.superfit.app.data.CoachStyleStore
 import com.superfit.app.data.DayTotalsBuilder
 import com.superfit.app.data.GoalDatePref
@@ -471,40 +470,29 @@ class TodayModel(
         stepGoalTrigger.value++
     }
 
-    private val _coaching = MutableStateFlow<CoachingInsightState>(
-        CoachInsightStore.loadForDay(prefs, today)?.let { CoachingInsightState.Success(it) } ?: CoachingInsightState.Idle
-    )
-    val coaching: StateFlow<CoachingInsightState> = _coaching.asStateFlow()
-
-    /** Asks the AI coach for today's tip, the same way as Android, and keeps it for the day. */
-    fun refreshCoachingInsight() {
-        val current = state.value as? DashboardUiState.Success ?: return
-        scope.launch {
-            _coaching.value = CoachingInsightState.Loading
-            _coaching.value = try {
-                CoachingInsightState.Success(
-                    TodayCoach.dailyTip(
-                        state = current,
-                        prefs = prefs,
-                        nutrition = log.getAllNutritionEntries(),
-                        workouts = coachWorkouts(current),
-                        activity = log.getAllActivityTelemetry(),
-                        sleep = log.getAllSleepTelemetry(),
-                        weights = log.getAllWeightEntries(),
-                        stepGoal = stepGoal.value?.goal,
-                        notes = coachNotes(),
-                        today = today,
-                        engine = coach
-                    )
-                )
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                AppLog.w("TodayModel", "Coach tip failed", e)
-                CoachingInsightState.Error(AiFailover.sanitizeError(e))
-            }
+    private val tip = CoachTip({ prefs }, scope, coach) {
+        (state.value as? DashboardUiState.Success)?.let { current ->
+            CoachTipData(
+                state = current,
+                nutrition = log.getAllNutritionEntries(),
+                workouts = coachWorkouts(current),
+                activity = log.getAllActivityTelemetry(),
+                sleep = log.getAllSleepTelemetry(),
+                weights = log.getAllWeightEntries(),
+                stepGoal = stepGoal.value?.goal,
+                notes = coachNotes(),
+                bests = personalBests.value.all
+            )
         }
     }
+    val coaching: StateFlow<CoachingInsightState> = tip.state
+    val moreTipsLeft: StateFlow<Int> = tip.left
+
+    /** Home is on screen with today's numbers: today's coach tip, without the person asking. */
+    fun showCoachTip() = tip.show()
+
+    /** "Another tip" on the coach card. */
+    fun anotherCoachTip() = tip.another()
 
     /**
      * Apple Health has new steps, calories or a workout while Superfit is in the background: read
@@ -575,7 +563,7 @@ class TodayModel(
             targetWeightKg = current.profile.targetWeightKg.takeIf { GoalDatePref.isGoalSet(prefs) },
             goalDate = GoalDatePref.get(prefs),
             notes = notes,
-            todayTip = (_coaching.value as? CoachingInsightState.Success)?.insight ?: CoachInsightStore.loadForDay(prefs, today),
+            todayTip = tip.current,
             conversation = conversation
         )
     }
@@ -591,7 +579,7 @@ class TodayModel(
             mealsToday = current?.nutritionList?.size ?: 0,
             proteinStillNeeded = current?.let { (it.macroTargets.proteinG - it.proteinEaten).toInt() } ?: 0,
             workedOutToday = current != null && (current.workoutList.isNotEmpty() || current.importedWorkouts.isNotEmpty()),
-            hasTodayTip = _coaching.value is CoachingInsightState.Success
+            hasTodayTip = tip.current != null
         ).let { CoachChat.withRoast(it, _coachStyle.value) }
     }
 
@@ -608,7 +596,7 @@ class TodayModel(
         if (style == _coachStyle.value) return
         _coachStyle.value = style
         UsageEvents.coachStyleChanged(style.name)
-        if (_coaching.value is CoachingInsightState.Success) refreshCoachingInsight()
+        tip.reword()
     }
 
     /** Saves the nutritionist's advice, has recent meals rated again with it, and reads any daily targets in it. */
