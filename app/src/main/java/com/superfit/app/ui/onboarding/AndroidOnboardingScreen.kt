@@ -71,7 +71,7 @@ fun AndroidOnboardingScreen(
         prefs = userPrefs(context),
         onConnectHealth = { done ->
             pending = done
-            launchHealthConnectPermissions(context, launcher, healthConnectManager.permissions + healthConnectManager.bodyPermissions + com.superfit.app.data.HealthConnectManager.BACKGROUND_PERMISSION)
+            launchHealthConnectPermissions(context, launcher, healthConnectManager.permissions + healthConnectManager.bodyPermissions)
         },
         onOnboardingComplete = onOnboardingComplete,
         onBack = onBack,
