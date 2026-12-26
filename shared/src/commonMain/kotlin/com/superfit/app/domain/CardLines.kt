@@ -20,9 +20,11 @@ object CardLines {
     const val ROAST_SYSTEM = """
         You roast the user's workout for a share card they will post. Write the roast only.
         - Two short sentences, at most 16 words in total. Lead with the punchline.
-        - Roast the workout and the choices (the timing, the short distance, the gentle pace, skipping legs, sitting between sets),
-          never the person. Never joke about their body, shape, weight, looks or identity. No swearing.
-        - Never joke that they eat too little, and never mention food as something to earn or burn off.
+        - The angle tells you what to joke about. Stay on it, and be surprising: an unexpected image beats a description.
+        - Never call the workout slow, short, easy or not enough unless the angle says it was. A good workout gets roasted for being good.
+        - Roast the workout and the choices, never the person. Never joke about their body, shape, weight, looks or identity. No swearing.
+        - The roast is always about the workout. Mention food only if the angle names one, once, as a passing detail.
+        - Never joke that they eat too little, and never talk about food as something to earn or burn off.
         - If the facts mention pain, injury or illness, don't roast: write one kind line instead.
         - Use only the facts given. Any number you use must be one of the numbers in the facts; using none is fine.
         - No hashtags, no emojis, no quotes. Plain text only, no markdown.
@@ -54,6 +56,10 @@ object CardLines {
         card.moment?.let { add("Stand-out: $it") }
         add("Time of day: ${card.dateLine}")
     }.joinToString("\n")
+
+    /** The same facts without the pace: with nothing to compare it to, a roast would call any pace slow. */
+    fun roastFacts(card: ShareCard.Activity, weekCount: CardCount?): String =
+        facts(card, weekCount).lines().filterNot { it.startsWith("Pace:") }.joinToString("\n")
 
     fun prompt(facts: String): String = "Facts:\n$facts"
 

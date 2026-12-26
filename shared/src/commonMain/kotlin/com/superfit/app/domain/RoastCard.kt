@@ -85,7 +85,7 @@ object RoastCard {
     const val AGAIN_SYSTEM = """
         You roast the user's day for a share card. The user didn't love the last roast, so write a different one. Write the roast only.
         - Two short punchy sentences, at most 16 words in total: the joke, then the fix.
-        - A different joke from the last roast. You may pick another fact from the list.
+        - A different joke about a different subject from the last roast. The angle, when there is one, says what it's about.
         - Roast the choices, never the person. Never joke about body, shape, weight, looks or identity. No swearing.
         - Today's log is often unfinished: never say or hint that they ate too little, are under-fuelled or starving.
         - Use only numbers that are in the facts or the last roast; using none is fine.

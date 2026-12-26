@@ -10,6 +10,7 @@ import com.superfit.app.json.JSONObject
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 import kotlin.time.Instant
+import kotlinx.coroutines.CancellationException
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
@@ -19,7 +20,7 @@ import kotlinx.datetime.daysUntil
 import kotlinx.datetime.minus
 import kotlinx.datetime.toLocalDateTime
 
-/** What the coach card shows: one headline, one thing to do, and the numbers behind it. */
+/** What the coach card shows: a short title, what was noticed, one thing to do, and the numbers behind it. */
 data class CoachInsight(
     val headline: String,
     val action: String,
@@ -27,7 +28,13 @@ data class CoachInsight(
     val focusId: String,
     val focusKind: FindingKind,
     /** Set when the AI couldn't be reached and the plain summary is shown instead. */
-    val note: String? = null
+    val note: String? = null,
+    /** Two or three sentences under the title; empty in tips saved by older versions. */
+    val body: String = "",
+    /** Short facts from other parts of their logs, written by the app. */
+    val also: List<String> = emptyList(),
+    /** Written late in the evening, so the action is for tomorrow. */
+    val forTomorrow: Boolean = false
 ) {
     /** One-line text for notifications and older screens. */
     fun asText(): String = listOf(headline, action).filter { it.isNotBlank() }.joinToString(" ")
@@ -42,7 +49,7 @@ data class CoachMemoryEntry(
 )
 
 object CoachMemory {
-    private const val KEEP = 14
+    private const val KEEP_DAYS = 14
 
     fun decode(raw: String?): List<CoachMemoryEntry> =
         raw.orEmpty().lines().mapNotNull { line ->
@@ -59,10 +66,20 @@ object CoachMemory {
                 .joinToString("\t")
         }
 
-    /** Adds [entry], replacing anything already saved for the same day, and keeps the newest [KEEP]. */
+    /** Adds [entry] as the newest, once per subject and day, and keeps the last [KEEP_DAYS] days with a tip. */
     fun remember(existing: List<CoachMemoryEntry>, entry: CoachMemoryEntry): List<CoachMemoryEntry> =
-        (existing.filter { it.date != entry.date } + entry).sortedByDescending { it.date }.take(KEEP)
+        (listOf(entry) + existing.filterNot { it.date == entry.date && it.focusId == entry.focusId })
+            .sortedByDescending { it.date }
+            .let { all -> all.map { it.date }.distinct().take(KEEP_DAYS).let { days -> all.filter { it.date in days } } }
 }
+
+/** A tip the app has worked out ([plain]) and the request that has the AI put it into words. */
+class CoachTipDraft(
+    val focus: CoachFinding,
+    val plain: CoachInsight,
+    val prompt: String,
+    val why: List<String>
+)
 
 class CoachingEngine {
 
@@ -82,8 +99,38 @@ class CoachingEngine {
         zone: TimeZone = TimeZone.currentSystemDefault(),
         today: LocalDate = Clock.System.now().toLocalDateTime(zone).date,
         now: LocalTime = Clock.System.now().toLocalDateTime(zone).time
-    ): CoachInsight {
-        val report = CoachPatternEngine.analyze(
+    ): CoachInsight = word(
+        draft(
+            profile, macroTargets, maintenanceCalories, historyNutrition, historyWorkouts, historyActivity,
+            historySleep, historyWeights, memory, notes, stepGoal, zone = zone, today = today, now = now
+        )
+    )
+
+    /**
+     * Works out the tip without the AI. A subject already shown today isn't chosen again, except the
+     * one named in [keep], which is written again.
+     */
+    @OptIn(ExperimentalTime::class)
+    fun draft(
+        profile: UserProfileEntity,
+        macroTargets: MacroTargets,
+        maintenanceCalories: Double?,
+        historyNutrition: List<NutritionEntryEntity>,
+        historyWorkouts: List<WorkoutEntryEntity>,
+        historyActivity: List<ActivityTelemetryEntity>,
+        historySleep: List<SleepTelemetryEntity>,
+        historyWeights: List<WeightEntryEntity>,
+        memory: List<CoachMemoryEntry>,
+        notes: List<CoachNote> = emptyList(),
+        stepGoal: Int? = null,
+        bests: List<PersonalBest> = emptyList(),
+        recentRoasts: List<RoastEntry> = emptyList(),
+        keep: String? = null,
+        zone: TimeZone = TimeZone.currentSystemDefault(),
+        today: LocalDate = Clock.System.now().toLocalDateTime(zone).date,
+        now: LocalTime = Clock.System.now().toLocalDateTime(zone).time
+    ): CoachTipDraft {
+        val patterns = CoachPatternEngine.analyze(
             today = today,
             now = now,
             weightKg = profile.weightKg,
@@ -100,36 +147,52 @@ class CoachingEngine {
             stepGoal = stepGoal
         )
         val plans = CoachNotes.planFindings(notes, historyNutrition, historyWorkouts, today, zone)
-        val focus = chooseFocus(report, memory, today, plans, lastTreatDay(historyNutrition, zone))
-        val support = report.findings.firstOrNull { it.kind == FindingKind.WIN && it.id != focus.id }
+        val discoveries = CoachDiscoveries.find(today, patterns, historyNutrition, bests, zone)
+        val report = patterns.copy(findings = (patterns.findings + discoveries).sortedByDescending { it.priority })
+        val focus = chooseFocus(report, memory, today, plans, lastTreatDay(historyNutrition, zone), keep)
+        val support = alsoWorthKnowing(focus, report)
         val why = whyLines(focus, report)
 
-        val prompt = PersonalNutrition.adviceLine() + buildPrompt(profile, report, focus, support, memory, today, now, historyNutrition, notes, zone)
+        val forTomorrow = now.hour >= TOMORROW_FROM_HOUR
+        val also = support.map { it.fact }
+        return CoachTipDraft(
+            focus = focus,
+            plain = fallbackInsight(focus, why).copy(also = also, forTomorrow = forTomorrow),
+            prompt = PersonalNutrition.adviceLine() + buildPrompt(profile, report, focus, support, memory, today, now, historyNutrition, notes, zone) +
+                RoastLines.avoidText(recentRoasts),
+            why = why
+        )
+    }
+
+    /** The AI's wording of [draft], or the plain tip with a note when the AI can't be reached. */
+    suspend fun word(draft: CoachTipDraft): CoachInsight {
         return try {
             val response = Ai.generate(
-                prompt = prompt,
+                prompt = draft.prompt,
                 systemInstructionText = SYSTEM_INSTRUCTION + CoachStyle.current.instruction(),
                 isJson = true
             )
-            parseResponse(response, focus, why)
+            parseResponse(response, draft.focus, draft.why, draft.prompt).copy(also = draft.plain.also, forTomorrow = draft.plain.forTomorrow)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             AppLog.w("CoachingEngine", "Coach AI call failed, showing the plain summary", e)
-            fallbackInsight(focus, why, note = Ai.friendlyError(e))
+            draft.plain.copy(note = Ai.friendlyError(e))
         }
     }
 
     companion object {
 
         val SYSTEM_INSTRUCTION = """
-            You are the coach inside Superfit, a fitness and nutrition app. You write the one short message the user reads on their home screen today.
+            You are the coach inside Superfit, a fitness and nutrition app. You write the message the user reads on their home screen.
             The app has already studied the user's last few weeks of logs and picked THE FOCUS: the single most useful thing to talk about today. Your job is to say it the way a good personal coach texts a client: warm, direct, specific and in plain everyday words.
 
             Rules:
             1. Talk about THE FOCUS. Use its numbers and say briefly why it matters for this user's goal, using the "why it matters" note. Do not switch to a different topic.
-            2. Only use numbers that are given to you. Never invent or recalculate numbers.
+            2. Only use numbers that are given to you, written the same way. Never invent, round or recalculate numbers. A message with any other number is thrown away.
             3. Days without logs are unknown, not days without food. Never say or imply the user is under-eating or skipping meals because something wasn't logged.
             4. Don't recite today's totals. Mention today only when it's needed for the action.
-            5. If THE FOCUS is a win, celebrate it specifically and don't add a criticism.
+            5. If THE FOCUS is a win, celebrate it specifically and don't add a criticism. If it is an insight, it is something interesting in their data, not a problem: say what they can do with it.
             6. Don't repeat your recent messages. If THE FOCUS was also a recent topic, talk only about what's new since then and give a different, more concrete tip than before.
             7. Avoid jargon such as bioavailable, thermic, macronutrients, glycemic, telemetry.
             8. The action is one concrete thing for the rest of today, or for tomorrow if it's after 9 PM. Prefer foods the user already eats.
@@ -137,16 +200,22 @@ class CoachingEngine {
             10. Be kind but honest. Never tell the user a treat or fried food is fine or nothing to worry about when it works against their goal; say so gently and give the better option.
 
             Reply with JSON only, in this exact shape:
-            {"headline": "1 or 2 sentences, at most 40 words, may put one key phrase in **bold**", "action": "one sentence, at most 25 words, no bold"}
+            {"title": "at most 9 words, says what you noticed, no full stop", "body": "2 or 3 sentences, at most 55 words: the numbers or foods behind it and why it matters for their goal; doesn't repeat the title; may put one key phrase in **bold**", "action": "one sentence, at most 25 words, no bold"}
         """.trimIndent()
 
         /** A subject the coach just talked about is left alone for this many days. */
         const val REST_DAYS = 4
+
+        // After the rest it still gives way a little, less each day, so the top subject doesn't win every few days.
         private const val REST_PENALTY = 60
+        private const val FADE_DAYS = 8
+        private const val FADE_PER_DAY = 5
+
+        private const val TOMORROW_FROM_HOUR = 21
 
         // Above most everyday patterns once a few days have gone by without a habit tip, below anything urgent.
         private const val HABIT_PRIORITY_DUE = 64
-        private const val HABIT_PRIORITY = 10
+        private const val HABIT_PRIORITY = 34
 
         private fun habit(id: String, fact: String, meaning: String, suggestion: String) =
             CoachFinding(id = id, area = "habit", kind = FindingKind.HABIT, priority = 0, fact = fact, meaning = meaning, suggestion = suggestion)
@@ -226,40 +295,65 @@ class CoachingEngine {
             memory: List<CoachMemoryEntry>,
             today: LocalDate,
             plans: List<CoachFinding> = emptyList(),
-            lastTreatDay: LocalDate? = null
+            lastTreatDay: LocalDate? = null,
+            keep: String? = null
         ): CoachFinding {
+            // Newest first.
             val past = memory.filter { it.date < today }.sortedByDescending { it.date }
-            val restingSince = past
-                .filter { it.date.daysUntil(today) <= REST_DAYS }
-                .groupBy { areaOf(it.focusId) }
+            // Newest first; the first one is on the card now.
+            val shownToday = memory.filter { it.date == today }.map { it.focusId }
+            val lastSaid = memory.filter { it.date <= today }.groupBy { areaOf(it.focusId) }
                 .mapValues { (_, entries) -> entries.maxOf { it.date } }
 
             val findings = report.findings + followUps(report, past, today) + plans
-            if (findings.isEmpty()) return gettingStarted(report)
-            // A plan the user made with the coach always comes before a generic habit.
-            val candidates = findings + listOfNotNull(habitFor(past, today, report.keptHabits).takeIf { plans.isEmpty() })
+            val habit = habitFor(memory.sortedByDescending { it.date }, today, report.keptHabits)
+            val started = gettingStarted(report).takeIf { findings.isEmpty() }
+            val all = findings + listOfNotNull(started, habit)
+            if (keep != null) (all + HABITS).firstOrNull { it.id == keep }?.let { return it }
 
-            return candidates.maxBy { f ->
-                var score = f.priority
-                val lastSaid = restingSince[f.area]
-                val newSince = f.area == "treats" && lastTreatDay != null && lastSaid != null && lastTreatDay > lastSaid
+            // How complete the log is only leads when there's nothing better to say.
+            val (logging, rest) = findings.filter { it.id !in shownToday }.partition { it.kind == FindingKind.LOGGING }
+            val topics = rest.ifEmpty { logging + listOfNotNull(started?.takeIf { it.id !in shownToday }) }
+            // A plan the user made with the coach always comes before a generic habit.
+            val candidates = topics + listOfNotNull(habit?.takeIf { topics.isEmpty() || (topics.none { it.area == "plan" } && started == null) })
+            if (candidates.none { it.id !in shownToday }) {
+                // Everything has been shown today: the one seen longest ago comes back, never the one on the card.
+                return shownToday.drop(1).asReversed().firstNotNullOfOrNull { id -> (all + HABITS).firstOrNull { it.id == id } }
+                    ?: all.firstOrNull { it.id !in shownToday.take(1) } ?: all.first()
+            }
+
+            return candidates.filter { it.id !in shownToday }.maxBy { f ->
+                val said = lastSaid[f.area]
+                val newSince = f.area == "treats" && lastTreatDay != null && said != null && lastTreatDay > said
                 // A follow-up is about a subject that was just raised, so it never rests.
                 val followUp = f.id.startsWith("followup_")
-                if (lastSaid != null && !newSince && !followUp) score -= REST_PENALTY
-                score
+                if (said == null || newSince || followUp || f.kind == FindingKind.HABIT) f.priority else f.priority - restPenalty(said.daysUntil(today))
             }
         }
 
+        private fun restPenalty(daysAgo: Int): Int = when {
+            daysAgo <= REST_DAYS -> REST_PENALTY
+            else -> ((FADE_DAYS - daysAgo + 1) * FADE_PER_DAY).coerceAtLeast(0)
+        }
+
+        /** Two short facts from other parts of the logs to go under the tip: a win first, if there is one. */
+        fun alsoWorthKnowing(focus: CoachFinding, report: CoachReport): List<CoachFinding> {
+            val others = report.findings.filter { it.area != focus.area && focus.id != "followup_${it.area}" && it.kind != FindingKind.LOGGING }
+            val win = others.firstOrNull { it.kind == FindingKind.WIN }
+            val next = others.firstOrNull { it.area != win?.area && it !== win }
+            return listOfNotNull(win, next)
+        }
+
         /**
-         * The next everyday habit the user hasn't heard in a while; it competes harder after a few days
+         * The next everyday habit the user hasn't heard in a while ([past] is newest first); it competes harder after a few days
          * without one. Habits the logs show they already keep ([kept], e.g. walks after meals) are skipped.
          */
         fun habitFor(past: List<CoachMemoryEntry>, today: LocalDate, kept: Set<String> = emptySet()): CoachFinding? {
             val lastHabit = past.firstOrNull { it.focusKind == FindingKind.HABIT }?.date
-            val recentIds = past.map { it.focusId }.toSet()
+            val recentIds = past.map { it.focusId }
             val open = HABITS.filter { it.id !in kept }.ifEmpty { return null }
             val habit = open.firstOrNull { it.id !in recentIds }
-                ?: open[today.toEpochDays().mod(open.size.toLong()).toInt()]
+                ?: open.maxBy { recentIds.indexOf(it.id) }
             val due = lastHabit == null || lastHabit.daysUntil(today) > REST_DAYS
             return habit.copy(priority = if (due) HABIT_PRIORITY_DUE else HABIT_PRIORITY)
         }
@@ -326,43 +420,112 @@ class CoachingEngine {
             return lines
         }
 
-        fun fallbackInsight(focus: CoachFinding, why: List<String>, note: String? = null) = CoachInsight(
-            headline = focus.fact,
-            action = focus.suggestion,
-            why = why.drop(1),
-            focusId = focus.id,
-            focusKind = focus.kind,
-            note = note
+        private val titles = mapOf(
+            "getting_started" to "Let's find your patterns",
+            "logging_gaps" to "A few days are missing",
+            "logging_few_complete" to "Your week is only partly logged",
+            "protein_low" to "Protein has been running low",
+            "protein_good" to "Your protein is on point",
+            "protein_meals_light" to "Your main meals are light on protein",
+            "calories_high" to "Calories are a little over target",
+            "calories_low_for_gain" to "Building muscle needs a bit more fuel",
+            "calories_very_low" to "Your body needs more fuel",
+            "calories_on_track" to "Your calories are right on track",
+            "calories_weekend" to "Weekends look different",
+            "weight_stale" to "Time for a weigh-in",
+            "weight_stalled" to "The scale has paused",
+            "weight_fast" to "You're losing weight a little fast",
+            "weight_on_track" to "Your weight is moving the right way",
+            "weight_gain_fast" to "You're gaining a little fast",
+            "weight_gain_stalled" to "The scale has paused",
+            "weight_gain_on_track" to "You're gaining at a good pace",
+            "weight_drift" to "Your weight has drifted",
+            "treats_down" to "Fewer treats this week",
+            "veg_low" to "More colour on your plate",
+            "veg_good" to "Vegetables every day",
+            "steps_down" to "Fewer steps than usual",
+            "steps_up" to "You're walking more than usual",
+            "steps_low" to "Room for more steps",
+            "steps_weekend" to "Weekends are your quiet days",
+            "sleep_low" to "Your sleep is running short",
+            "sleep_good" to "You're sleeping well",
+            "workouts_down" to "Fewer workouts than usual",
+            "workouts_up" to "You're training more than usual",
+            "fibre_low" to "Fibre has been running low",
+            "fibre_good" to "Your fibre is on point",
+            "topprotein_foods" to "Where your protein comes from",
+            "topcalories_foods" to "Where your calories come from",
+            "bestmeal_week" to "Your best meal this week",
+            "bestdays_protein" to "What your best days have in common"
         )
 
-        fun parseResponse(response: String, focus: CoachFinding, why: List<String>): CoachInsight {
+        /** The app's own title for a finding, used until (or unless) the AI writes one. */
+        fun titleOf(f: CoachFinding): String = titles[f.id] ?: when {
+            f.id.startsWith("followup_") -> "You turned it around"
+            f.area == "plan" -> if (f.kind == FindingKind.WIN) "You're sticking to your plan" else "About the plan you made"
+            f.area == "best" -> "A new personal best"
+            f.area == "treats" -> "About your treats"
+            f.area == "kept" -> "A habit that's working"
+            f.kind == FindingKind.HABIT -> "A small habit worth trying"
+            f.kind == FindingKind.LOGGING -> "A gap in your log"
+            f.kind == FindingKind.WIN -> "Something going well"
+            else -> "Worth a look today"
+        }
+
+        fun fallbackInsight(focus: CoachFinding, why: List<String>, note: String? = null) = CoachInsight(
+            headline = titleOf(focus),
+            action = focus.suggestion,
+            // The body already says the fact and why it matters.
+            why = why.drop(2),
+            focusId = focus.id,
+            focusKind = focus.kind,
+            note = note,
+            body = "${focus.fact} ${focus.meaning}"
+        )
+
+        /**
+         * Reads the AI's tip. Numbers that weren't in [prompt] mean it made something up: a wrong one in
+         * the title or body drops the whole text for the plain tip, one in the action only the action.
+         */
+        fun parseResponse(response: String, focus: CoachFinding, why: List<String>, prompt: String? = null): CoachInsight {
             val cleaned = response.trim()
                 .removePrefix("```json").removePrefix("```")
                 .removeSuffix("```")
                 .trim()
-            val parsed = runCatching {
-                val json = JSONObject(cleaned)
-                json.optString("headline").trim() to json.optString("action").trim()
-            }.getOrNull()
-            val (headline, action) = when {
-                parsed != null && parsed.first.isNotBlank() -> parsed
-                cleaned.isNotBlank() && !cleaned.startsWith("{") -> cleaned to ""
-                else -> return fallbackInsight(focus, why)
+            val json = runCatching { JSONObject(cleaned) }.getOrNull() ?: return fallbackInsight(focus, why)
+            val title = json.optString("title").replace("**", "").trim().removeSuffix(".")
+            val body = json.optString("body").trim()
+            val action = json.optString("action").trim()
+            val allowed = prompt?.let(::numbersIn)
+            fun madeUp(text: String) = allowed != null && numbersIn(text).any { it !in allowed }
+            if (title.isBlank() || body.isBlank() || words(title) > MAX_TITLE_WORDS || words(body) > MAX_BODY_WORDS || madeUp("$title $body")) {
+                return fallbackInsight(focus, why)
             }
             return CoachInsight(
-                headline = headline,
-                action = action.ifBlank { focus.suggestion },
+                headline = title,
+                action = if (action.isBlank() || madeUp(action)) focus.suggestion else action,
                 why = why,
                 focusId = focus.id,
-                focusKind = focus.kind
+                focusKind = focus.kind,
+                body = body
             )
         }
 
+        // A little over what the AI is asked for, so one extra word doesn't throw a good tip away.
+        private const val MAX_TITLE_WORDS = 12
+        private const val MAX_BODY_WORDS = 75
+
+        private fun words(text: String) = text.split(Regex("\\s+")).count { it.isNotBlank() }
+
+        /** Numbers in [text]; "1,420" and "1420" are the same. */
+        private fun numbersIn(text: String): Set<String> = CardLines.numbers(text.replace(Regex("(\\d),(\\d{3})"), "$1$2"))
+
+        @OptIn(ExperimentalTime::class)
         fun buildPrompt(
             profile: UserProfileEntity,
             report: CoachReport,
             focus: CoachFinding,
-            support: CoachFinding?,
+            support: List<CoachFinding>,
             memory: List<CoachMemoryEntry>,
             today: LocalDate,
             now: LocalTime,
@@ -376,10 +539,12 @@ class CoachingEngine {
                 "GAIN_MUSCLE" -> "build muscle"
                 else -> "tone up: keep weight steady while building some muscle"
             }
-            val meals = if (t.mealsLogged.isEmpty()) "none yet" else t.mealsLogged.joinToString { it.name.lowercase() }
+            // Named by food, not by meal: many people log the whole day at night, so the time says little.
+            val meals = nutrition.filter { Instant.fromEpochMilliseconds(it.timestamp).toLocalDateTime(zone).date == today }
+                .joinToString { it.foodText.trim().take(60) }.ifBlank { "nothing yet" }
             val treats = if (t.treatsToday.isEmpty()) "none" else t.treatsToday.joinToString()
-            val recentMessages = memory.filter { it.date < today }.sortedByDescending { it.date }.take(5)
-                .joinToString("\n") { "- ${EnglishDates.weekdayShort(it.date)}: ${it.headline}" }
+            val recentMessages = memory.sortedByDescending { it.date }.take(6)
+                .joinToString("\n") { "- ${if (it.date == today) "Today" else EnglishDates.weekdayShort(it.date)}: ${it.headline}" }
                 .ifBlank { "- none yet" }
 
             return buildString {
@@ -392,12 +557,13 @@ class CoachingEngine {
                 }
                 appendLine("Why it matters: ${focus.meaning}")
                 appendLine("A tip you can use or improve on: ${focus.suggestion}")
-                if (support != null && focus.kind != FindingKind.WIN) {
+                if (support.isNotEmpty()) {
                     appendLine()
-                    appendLine("Also going well (mention only if it fits naturally in a few words): ${support.fact}")
+                    appendLine("Already shown under your message, so don't repeat them:")
+                    support.forEach { appendLine("- ${it.fact}") }
                 }
                 appendLine()
-                appendLine("Today so far: ${t.caloriesSoFar} kcal, ${t.proteinSoFar}g protein (${t.proteinStillNeeded}g more to reach the target). Meals logged today: $meals. Treats today: $treats.")
+                appendLine("Today so far: ${t.caloriesSoFar} kcal, ${t.proteinSoFar}g protein (${t.proteinStillNeeded}g more to reach the target). Logged today: $meals. Treats today: $treats.")
                 appendLine("Logging: ${report.completeDaysLastWeek} of the last 7 days look fully logged, ${report.loggedDaysLastWeek} have some logs.")
                 appendLine()
                 appendLine("What their targets mean:")

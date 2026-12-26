@@ -7,7 +7,6 @@ import androidx.lifecycle.viewModelScope
 import com.superfit.app.data.*
 import com.superfit.app.data.UsageEvents
 import com.superfit.app.data.userPrefs
-import com.superfit.app.domain.CoachInsight
 import com.superfit.app.domain.DaySteps
 import com.superfit.app.domain.FoodQualityEngine
 import com.superfit.app.domain.GeminiClient
@@ -71,8 +70,23 @@ class DashboardViewModel(
     private val _lastSyncTime = MutableStateFlow(sharedPrefs.getLong("last_telemetry_sync", 0L))
     val lastSyncTime: StateFlow<Long> = _lastSyncTime
 
-    private val _coachingState = MutableStateFlow<CoachingInsightState>(CoachingInsightState.Idle)
-    val coachingState: StateFlow<CoachingInsightState> = _coachingState.asStateFlow()
+    private val tip = CoachTip({ userPrefs(appContext) }, viewModelScope) {
+        (dashboardState.value as? DashboardUiState.Success)?.let { current ->
+            CoachTipData(
+                state = current,
+                nutrition = repository.getAllNutritionEntries(),
+                workouts = repository.getAllWorkoutsForCoach(current.bmr),
+                activity = repository.getAllActivityTelemetry(),
+                sleep = repository.getAllSleepTelemetry(),
+                weights = repository.getAllWeightEntries(),
+                stepGoal = stepGoal.value?.goal,
+                notes = _coachNotes.value,
+                bests = personalBests.value.all
+            )
+        }
+    }
+    val coachingState: StateFlow<CoachingInsightState> = tip.state
+    val moreTipsLeft: StateFlow<Int> = tip.left
 
     /** The coach chat, oldest first. Loaded from the phone when the dashboard opens. */
     private val _chatMessages = MutableStateFlow<List<com.superfit.app.domain.ChatEntry>>(emptyList())
@@ -169,7 +183,6 @@ class DashboardViewModel(
         com.superfit.app.data.CoachStyleStore.load(userPrefs(appContext))
         _pendingScaleReading.value = com.superfit.app.data.BodyImporter.nextPending(appContext)
         checkPermissions()
-        loadCachedCoachingInsight()
         loadChat()
         loadFrequentMeals()
         tagOlderMeals()
@@ -255,7 +268,7 @@ class DashboardViewModel(
             mealsToday = state?.nutritionList?.size ?: 0,
             proteinStillNeeded = state?.let { (it.macroTargets.proteinG - it.proteinEaten).toInt() } ?: 0,
             workedOutToday = state != null && (state.workoutList.isNotEmpty() || state.importedWorkouts.isNotEmpty()),
-            hasTodayTip = _coachingState.value is CoachingInsightState.Success
+            hasTodayTip = tip.current != null
         ).let { com.superfit.app.domain.CoachChat.withRoast(it, _coachStyle.value) }
     }
 
@@ -290,8 +303,14 @@ class DashboardViewModel(
                 val history = com.superfit.app.domain.CoachChat.historyForAi(before, System.currentTimeMillis()).map {
                     com.superfit.app.domain.AiChatTurn(fromUser = it.fromUser, text = it.text)
                 }
+                val roasting = com.superfit.app.domain.CoachChat.isRoastRequest(question)
+                val roasts = com.superfit.app.data.RoastStore(userPrefs(appContext))
+                val facts = coachChatFacts(currentState, before).let { if (roasting) CoachChatPrompt.withRoast(it, roasts) else it }
                 val raw = com.superfit.app.domain.Ai.chat(
-                    systemInstructionText = coachChatInstruction(currentState, before, question),
+                    systemInstructionText = CoachChatPrompt.instruction(
+                        facts,
+                        com.superfit.app.domain.CoachChat.styleFor(question, com.superfit.app.domain.CoachStyle.current)
+                    ),
                     history = history,
                     message = question
                 )
@@ -306,6 +325,7 @@ class DashboardViewModel(
                 )
                 _chatMessages.value = _chatMessages.value + coachEntry
                 persistChat()
+                if (roasting && !reply.offTopic) roasts.remember(facts.today, facts.roast?.angle?.family ?: "other", coachEntry.text)
                 if (reply.offTopic) UsageEvents.coachOffTopic() else rememberFrom(question, coachEntry)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -375,7 +395,7 @@ class DashboardViewModel(
         if (style == _coachStyle.value) return
         _coachStyle.value = style
         UsageEvents.coachStyleChanged(style.name)
-        if (_coachingState.value is CoachingInsightState.Success) refreshCoachingInsight()
+        tip.reword()
     }
 
     fun deleteCoachNote(id: String) {
@@ -401,35 +421,31 @@ class DashboardViewModel(
         updateChatEntry(entryId) { it.copy(mealLogged = true) }
     }
 
-    /** The coach chat's instructions: the user's live numbers, their own logs and notes, and the rules (shared with the iPhone). */
-    private suspend fun coachChatInstruction(
+    /** What the coach chat's instructions are written from: the user's live numbers, their own logs and notes. */
+    private suspend fun coachChatFacts(
         currentState: DashboardUiState.Success,
-        conversation: List<com.superfit.app.domain.ChatEntry>,
-        question: String = ""
-    ): String {
+        conversation: List<com.superfit.app.domain.ChatEntry>
+    ): CoachChatFacts {
         val today = LocalDate.now().toKotlinLocalDate()
-        return com.superfit.app.ui.dashboard.CoachChatPrompt.instruction(
-            com.superfit.app.ui.dashboard.CoachChatFacts(
-                state = currentState,
-                today = today,
-                now = java.time.LocalTime.now().toKotlinLocalTime(),
-                nowMs = System.currentTimeMillis(),
-                scaleReadings = com.superfit.app.data.BodyImporter.mine(appContext),
-                vsUsualLine = todayVsUsual(currentState, usualDay.value).chatLine(),
-                allNutrition = repository.getAllNutritionEntries(),
-                workouts = repository.getAllWorkoutsForCoach(currentState.bmr),
-                activity = repository.getAllActivityTelemetry(),
-                sleep = repository.getAllSleepTelemetry(),
-                weights = repository.getAllWeightEntries(),
-                stepGoal = stepGoal.value?.goal,
-                customMacros = sharedPrefs.getBoolean("custom_macro_enabled", false),
-                targetWeightKg = currentState.profile.targetWeightKg.takeIf { GoalDatePref.isGoalSet(AndroidPrefs(sharedPrefs)) },
-                goalDate = GoalDatePref.get(AndroidPrefs(sharedPrefs)),
-                notes = _coachNotes.value,
-                todayTip = (_coachingState.value as? CoachingInsightState.Success)?.insight ?: CoachInsightStore.loadForDay(userPrefs(appContext), today),
-                conversation = conversation
-            ),
-            com.superfit.app.domain.CoachChat.styleFor(question, com.superfit.app.domain.CoachStyle.current)
+        return CoachChatFacts(
+            state = currentState,
+            today = today,
+            now = java.time.LocalTime.now().toKotlinLocalTime(),
+            nowMs = System.currentTimeMillis(),
+            scaleReadings = com.superfit.app.data.BodyImporter.mine(appContext),
+            vsUsualLine = todayVsUsual(currentState, usualDay.value).chatLine(),
+            allNutrition = repository.getAllNutritionEntries(),
+            workouts = repository.getAllWorkoutsForCoach(currentState.bmr),
+            activity = repository.getAllActivityTelemetry(),
+            sleep = repository.getAllSleepTelemetry(),
+            weights = repository.getAllWeightEntries(),
+            stepGoal = stepGoal.value?.goal,
+            customMacros = sharedPrefs.getBoolean("custom_macro_enabled", false),
+            targetWeightKg = currentState.profile.targetWeightKg.takeIf { GoalDatePref.isGoalSet(AndroidPrefs(sharedPrefs)) },
+            goalDate = GoalDatePref.get(AndroidPrefs(sharedPrefs)),
+            notes = _coachNotes.value,
+            todayTip = tip.current,
+            conversation = conversation
         )
     }
 
@@ -442,12 +458,6 @@ class DashboardViewModel(
 
     private val _todayDistance = MutableStateFlow<TodayDistance?>(null)
     val todayDistance: StateFlow<TodayDistance?> = _todayDistance
-
-    private fun loadCachedCoachingInsight() {
-        CoachInsightStore.loadForDay(userPrefs(appContext), LocalDate.now().toKotlinLocalDate())?.let {
-            _coachingState.value = CoachingInsightState.Success(it)
-        }
-    }
 
     fun checkPermissions() {
         viewModelScope.launch {
@@ -1132,37 +1142,11 @@ class DashboardViewModel(
         }
     }
 
-    fun refreshCoachingInsight() {
-        val currentState = dashboardState.value
-        if (currentState !is DashboardUiState.Success) {
-            _coachingState.value = CoachingInsightState.Error("Daily metrics are not loaded yet.")
-            return
-        }
+    /** Home is on screen with today's numbers: today's coach tip, without the person asking. */
+    fun showCoachTip() = tip.show()
 
-        viewModelScope.launch {
-            _coachingState.value = CoachingInsightState.Loading
-            try {
-                val insight = TodayCoach.dailyTip(
-                    state = currentState,
-                    prefs = userPrefs(appContext),
-                    nutrition = repository.getAllNutritionEntries(),
-                    workouts = repository.getAllWorkoutsForCoach(currentState.bmr),
-                    activity = repository.getAllActivityTelemetry(),
-                    sleep = repository.getAllSleepTelemetry(),
-                    weights = repository.getAllWeightEntries(),
-                    stepGoal = stepGoal.value?.goal,
-                    notes = _coachNotes.value,
-                    today = LocalDate.now().toKotlinLocalDate()
-                )
-
-                _coachingState.value = CoachingInsightState.Success(insight)
-            } catch (e: Exception) {
-                android.util.Log.e("DashboardViewModel", "Coaching insight refresh failed", e)
-                val friendlyMsg = GeminiClient.sanitizeError(e)
-                _coachingState.value = CoachingInsightState.Error(friendlyMsg)
-            }
-        }
-    }
+    /** "Another tip" on the coach card. */
+    fun anotherCoachTip() = tip.another()
 
     /** Writes today's nutritionist note once, when the week has enough logs for a score. */
     private fun writeDietNote(metrics: com.superfit.app.domain.DietQualityMetrics) {

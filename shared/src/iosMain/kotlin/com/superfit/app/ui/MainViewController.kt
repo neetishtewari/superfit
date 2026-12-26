@@ -345,7 +345,12 @@ private fun IosRoot(
                 queue = NSOperationQueue.mainQueue
             ) { _ ->
                 // Back on a new day: a fresh Today reads the health app itself.
-                if (Now.today() != day) day = Now.today() else today.syncHealth()
+                if (Now.today() != day) {
+                    day = Now.today()
+                } else {
+                    today.syncHealth()
+                    today.showCoachTip()
+                }
                 // Back from the phone's Settings: notifications may have been turned on or off.
                 if (ReminderPlan.enabled(IosPrefs.forUser(uid))) reminderSync.checkAllowed()
             }
@@ -356,13 +361,6 @@ private fun IosRoot(
             today.state.collect { state ->
                 if (state is DashboardUiState.Success) widget.publish(today.day, state)
             }
-        }
-        // Apple Health's background wakes (new steps, calories or a workout) refresh it too.
-        DisposableEffect(today, shareHost) {
-            IosWidgetRefresh.attach {
-                today.refreshForWidget(shareHost.prefs)?.let(widget::publishLines)
-            }
-            onDispose { IosWidgetRefresh.attach(null) }
         }
         // Its second line: today against a good day, a new best or a workout to share. Worked out
         // once the numbers settle, as they change in bursts.

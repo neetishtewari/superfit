@@ -1,17 +1,9 @@
 package com.superfit.app.ui.dashboard
 
 import com.superfit.app.data.ActivityTelemetryEntity
-import com.superfit.app.data.CoachInsightStore
-import com.superfit.app.data.NutritionEntryEntity
 import com.superfit.app.data.Prefs
-import com.superfit.app.data.SleepTelemetryEntity
 import com.superfit.app.data.StepGoalStore
 import com.superfit.app.data.UserProfileEntity
-import com.superfit.app.data.WeightEntryEntity
-import com.superfit.app.data.WorkoutEntryEntity
-import com.superfit.app.domain.CoachInsight
-import com.superfit.app.domain.CoachNote
-import com.superfit.app.domain.CoachingEngine
 import com.superfit.app.domain.StepGoal
 import com.superfit.app.domain.StepGoalReason
 import com.superfit.app.domain.StepGoalResult
@@ -19,43 +11,10 @@ import com.superfit.app.domain.currentAge
 import kotlinx.datetime.LocalDate
 
 /**
- * Today's coach tip and step goal, worked out the same way on Android and iPhone. Each app hands
- * in its own history (Android adds workouts from other apps) and the account's settings.
+ * Today's step goal, worked out the same way on Android and iPhone from the account's own history
+ * and settings. The coach's tip is in [CoachTip].
  */
 object TodayCoach {
-
-    /** Writes today's coach tip from the history, saves it for the day and remembers its focus. */
-    suspend fun dailyTip(
-        state: DashboardUiState.Success,
-        prefs: Prefs,
-        nutrition: List<NutritionEntryEntity>,
-        workouts: List<WorkoutEntryEntity>,
-        activity: List<ActivityTelemetryEntity>,
-        sleep: List<SleepTelemetryEntity>,
-        weights: List<WeightEntryEntity>,
-        stepGoal: Int?,
-        notes: List<CoachNote>,
-        today: LocalDate,
-        engine: CoachingEngine = CoachingEngine()
-    ): CoachInsight {
-        val customMacros = prefs.getBoolean("custom_macro_enabled", false)
-        val insight = engine.generateDailyInsight(
-            profile = state.profile,
-            macroTargets = state.macroTargets,
-            maintenanceCalories = if (customMacros) null else state.tdee,
-            historyNutrition = nutrition,
-            historyWorkouts = workouts,
-            historyActivity = activity,
-            historySleep = sleep,
-            historyWeights = weights,
-            stepGoal = stepGoal,
-            memory = CoachInsightStore.memory(prefs),
-            notes = notes,
-            today = today
-        )
-        CoachInsightStore.save(prefs, today, insight)
-        return insight
-    }
 
     /**
      * Today's step goal from the step history, saved when it moves. [onAutoChange] hears whether

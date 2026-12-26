@@ -65,6 +65,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
 import androidx.core.content.ContextCompat
 import androidx.health.connect.client.PermissionController
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.superfit.app.data.NutritionEntryEntity
 import com.superfit.app.data.WorkoutEntryEntity
@@ -323,6 +324,14 @@ fun DashboardScreen(
     // The workout from the ready-to-share card, marked done once its card is shared.
     var shareOfferWorkout by remember { mutableStateOf<com.superfit.app.domain.WorkoutView?>(null) }
     val shareOffer by viewModel.shareOffer.collectAsState()
+
+    // Today's coach tip as soon as the numbers are in, when coming back to the app, and once a new
+    // person logs their first meal.
+    val nothingLogged = (dashboardState as? DashboardUiState.Success)?.nutritionList?.isEmpty()
+    LifecycleResumeEffect(nothingLogged) {
+        if (nothingLogged != null) viewModel.showCoachTip()
+        onPauseOrDispose { }
+    }
 
     // Auto sync on entry
     LaunchedEffect(Unit) {
@@ -603,23 +612,6 @@ fun DashboardScreen(
                                 )
                             }
                             var showWidgetGuide by remember { mutableStateOf(false) }
-                            // Once the widget is on the home screen, ask Health Connect (once) to let
-                            // Superfit read while closed, so the widget's numbers stay fresh.
-                            var askBackgroundAfterPin by remember { mutableStateOf(false) }
-                            LaunchedEffect(askBackgroundAfterPin) {
-                                if (!askBackgroundAfterPin) return@LaunchedEffect
-                                repeat(60) {
-                                    kotlinx.coroutines.delay(1000)
-                                    if (WidgetPin.isPlaced(context)) {
-                                        if (viewModel.healthConnectManager.needsBackgroundPermission()) {
-                                            requestPermissionsLauncher.launch(setOf(com.superfit.app.data.HealthConnectManager.BACKGROUND_PERMISSION))
-                                        }
-                                        askBackgroundAfterPin = false
-                                        return@LaunchedEffect
-                                    }
-                                }
-                                askBackgroundAfterPin = false
-                            }
                             if (widgetTipEligible && !widgetTipHidden) {
                                 val canPin = remember { WidgetPin.canPin(context) }
                                 WidgetTipCard(
@@ -628,7 +620,6 @@ fun DashboardScreen(
                                         if (canPin && WidgetPin.requestPin(context)) {
                                             com.superfit.app.data.WidgetTip.added(widgetPrefs)
                                             widgetTipHidden = true
-                                            askBackgroundAfterPin = true
                                         } else {
                                             showWidgetGuide = true
                                         }
@@ -638,18 +629,6 @@ fun DashboardScreen(
                                         widgetTipHidden = true
                                     }
                                 )
-                            }
-                            // People who added the widget before it could update in the background:
-                            // ask Health Connect once, so their widget stops showing old numbers.
-                            LaunchedEffect(Unit) {
-                                if (!widgetPrefs.getBoolean(WIDGET_FRESH_ASKED, false) &&
-                                    WidgetPin.isPlaced(context) &&
-                                    viewModel.healthConnectManager.needsBackgroundPermission()
-                                ) {
-                                    widgetPrefs.edit { putBoolean(WIDGET_FRESH_ASKED, true) }
-                                    com.superfit.app.data.UsageEvents.widgetTip("fresh_asked")
-                                    requestPermissionsLauncher.launch(setOf(com.superfit.app.data.HealthConnectManager.BACKGROUND_PERMISSION))
-                                }
                             }
                             if (showWidgetGuide) {
                                 val setup = remember { com.superfit.app.widget.AndroidWidgetSetup(context.applicationContext) }
@@ -694,7 +673,9 @@ fun DashboardScreen(
                             // 4. AI Daily Coach Insights Card
                             CoachInsightsCard(
                                 coachingState = coachingState,
-                                onRefresh = { viewModel.refreshCoachingInsight() },
+                                onAnother = viewModel::anotherCoachTip,
+                                moreLeft = viewModel.moreTipsLeft.collectAsState().value,
+                                onRetry = viewModel::showCoachTip,
                                 onOpenChat = { onOpenCoach(false) },
                                 onRoast = { onOpenCoach(true) }
                             )
@@ -815,6 +796,3 @@ private fun TodaySwitch(logType: String, onSelect: (String) -> Unit) {
         unseenActivity = unseen.isNotEmpty()
     )
 }
-
-/** Asked once whether Superfit may read while closed, for people who already had the widget. */
-private const val WIDGET_FRESH_ASKED = "widget_fresh_asked"

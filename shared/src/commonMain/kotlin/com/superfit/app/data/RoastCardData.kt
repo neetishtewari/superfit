@@ -52,12 +52,17 @@ object RoastCardData {
         (RoastCard.AGAIN_PER_DAY - prefs.roastsAgain(Now.today().toString())).coerceAtLeast(0)
 
     /** A different roast of the same day, or null when none are left today or the AI can't be reached. */
-    suspend fun again(prefs: ShareCardPrefs, roast: String, pool: List<CardStat>): String? {
+    suspend fun again(prefs: ShareCardPrefs, roasts: RoastStore, roast: String, pool: List<CardStat>): String? {
         if (againLeft(prefs) <= 0) return null
         val facts = RoastCard.facts(pool)
         val system = RoastCard.AGAIN_SYSTEM.trimIndent() + CoachStyle.ROAST.instruction()
-        val line = write(system, RoastCard.againPrompt(roast, facts), "$roast\n$facts", CardLines.ROAST_MAX_WORDS)
-        if (line != null) prefs.countRoastAgain(Now.today().toString())
+        val today = Now.today()
+        val angle = roasts.nextAngle(today)
+        val line = roasts.write(system, RoastCard.againPrompt(roast, facts), angle, CardLines.ROAST_MAX_WORDS)
+        if (line != null) {
+            prefs.countRoastAgain(today.toString())
+            roasts.remember(today, angle?.family ?: "other", line)
+        }
         return line
     }
 
