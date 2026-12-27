@@ -31,7 +31,7 @@ object CardLines {
     """
 
     /** The facts the AI may use, one per line. Only what the coach already gets, plus effort minutes. */
-    fun facts(card: ShareCard.Activity, weekCount: CardCount?): String = card.day?.let { DayActivityCard.facts(it, card.dateLine) } ?: buildList {
+    fun facts(card: ShareCard.Activity, weekCount: CardCount?): String = card.numbers?.facts(card.dateLine) ?: buildList {
         val w = card.workout
         val v = card.voice
         if (w != null) {

@@ -668,8 +668,8 @@ private fun ColumnScope.ActivityBody(card: ShareCard.Activity, accent: Color) {
         (momentOf(card) != null && card.shownJourney != null) ||
         (onBib && (card.shownHeart != null || momentOf(card) != null || card.shownJourney != null))
     val full = if (busy) 72 else 92
-    // A day's steps run to six figures; workout numbers are short and keep their full size.
-    val big = (if (card.day != null) bigValueSize(card.bigValue, full) else full).sp
+    // A day's or week's numbers run to six figures; workout numbers are short and keep their full size.
+    val big = (if (card.numbers != null) bigValueSize(card.bigValue, full) else full).sp
     if (onBib) {
         // The bib's band already names the workout.
         Spacer(Modifier.height(if (busy) 4.dp else 20.dp))
@@ -719,9 +719,9 @@ private fun ColumnScope.ActivityBody(card: ShareCard.Activity, accent: Color) {
     CardExtras(card, TextMain, TextSoft, TileBackground, compact = false)
     Spacer(Modifier.weight(1f))
     if (!statsFirst) {
-        // The day's other three numbers sit on one row, clear of whatever was added above them.
-        if (card.day != null) Spacer(Modifier.height(14.dp))
-        ActivityStats(card, busy || card.day != null)
+        // A day's or week's other numbers sit on one row, clear of whatever was added above them.
+        if (card.numbers != null) Spacer(Modifier.height(14.dp))
+        ActivityStats(card, busy || card.numbers != null)
         Spacer(Modifier.height(6.dp))
     }
 }

@@ -84,8 +84,8 @@ fun ProgressTabs(
     /** The phone's back gesture while a stats page is open (the iPhone's swipe from the left edge). */
     backHandler: @Composable (enabled: Boolean, onBack: () -> Unit) -> Unit = { _, _ -> }
 ) {
-    var bestCard by remember { mutableStateOf<ShareCard?>(null) }
-    bestCard?.let { card -> ShareCardSheet(card = card, onDismiss = { bestCard = null }) }
+    var shareCard by remember { mutableStateOf<ShareCard?>(null) }
+    shareCard?.let { card -> ShareCardSheet(card = card, onDismiss = { shareCard = null }) }
     val pager = rememberPagerState(pageCount = { 4 })
     val pagerScope = rememberCoroutineScope()
     val tab = pager.currentPage
@@ -169,6 +169,7 @@ fun ProgressTabs(
                             InsightsTab(
                                 report = p.progress.report,
                                 onOpenJourney = { openTab(2) },
+                                onShare = { shareCard = it },
                                 bodyNow = {
                                     BodyNowCard(
                                         body = p.progress.body,
@@ -181,7 +182,7 @@ fun ProgressTabs(
                                 bests = bests?.let { list ->
                                     {
                                         PersonalBestsList(bests = list, onShare = { best ->
-                                            bestCard = ShareCards.best(best, isNew = false, today = Now.today())
+                                            shareCard = ShareCards.best(best, isNew = false, today = Now.today())
                                         })
                                     }
                                 },

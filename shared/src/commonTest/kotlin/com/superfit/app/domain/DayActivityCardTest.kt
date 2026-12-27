@@ -36,7 +36,7 @@ class DayActivityCardTest {
     fun changingTheBigNumberKeepsWhatWasAdded() {
         val card = assertNotNull(DayActivityCard.of(day, sunday, DayNumber.STEPS))
             .copy(journey = "Day 34 of my journey", chips = setOf(CardChip.JOURNEY, CardChip.STANDOUT))
-        val led = DayActivityCard.withLead(card, DayNumber.DISTANCE)
+        val led = DayActivityCard.withLead(card, day, DayNumber.DISTANCE)
         assertEquals("9.5", led.bigValue)
         assertEquals("Day 34 of my journey", led.shownJourney)
         assertEquals("43% more distance than my usual Sunday", led.moment)

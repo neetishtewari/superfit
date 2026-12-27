@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -65,6 +66,10 @@ import com.superfit.app.domain.Insight
 import com.superfit.app.domain.InsightsEngine
 import com.superfit.app.domain.JourneyForecast
 import com.superfit.app.domain.LocalFormat
+import com.superfit.app.domain.ShareCard
+import com.superfit.app.domain.WeekFormat
+import com.superfit.app.domain.WeekNumber
+import com.superfit.app.domain.WeekNumbers
 import com.superfit.app.domain.WeekReport
 import com.superfit.app.theme.NeonMint
 import com.superfit.app.theme.SolarAmber
@@ -134,7 +139,9 @@ fun InsightsTab(
     bests: (@Composable () -> Unit)?,
     trends: @Composable () -> Unit,
     /** "Your body now": the latest weight and scale readings, first thing on Progress. */
-    bodyNow: @Composable () -> Unit = {}
+    bodyNow: @Composable () -> Unit = {},
+    /** Opens the share screen for one of the week's numbers. */
+    onShare: (ShareCard) -> Unit = {}
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         bodyNow()
@@ -143,24 +150,29 @@ fun InsightsTab(
             Text(report.verdict, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = ThemeTextPrimary, lineHeight = 24.sp)
             val s = report.thisWeek
             val l = report.lastWeek
+            // Tapping a tile shares the week with that number big; one at zero has nothing to share.
+            val shareable = WeekNumbers(report).available
+            val shareFrom: (WeekNumber) -> (() -> Unit)? = { number ->
+                if (number in shareable) ({ WeekNumbers.card(report, number)?.let(onShare) }) else null
+            }
             // 2 x 2 so values like "-1,062" and "vs -1,337" have room.
             val moveDiff = s.moveMinutes - l.moveMinutes
             val kmDiff = s.distanceKm - l.distanceKm
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                WeekTile("${hours(s.moveMinutes)}", "moving", delta(moveDiff.toDouble(), hours(abs(moveDiff)), higherIsGood = true), Modifier.weight(1f))
-                WeekTile(km(s.distanceKm), "km", delta(kmDiff, km(abs(kmDiff)), higherIsGood = true), Modifier.weight(1f))
+                WeekTile("${hours(s.moveMinutes)}", "moving", delta(moveDiff.toDouble(), hours(abs(moveDiff)), higherIsGood = true), Modifier.weight(1f), shareFrom(WeekNumber.MOVING))
+                WeekTile(km(s.distanceKm), "km", delta(kmDiff, km(abs(kmDiff)), higherIsGood = true), Modifier.weight(1f), shareFrom(WeekNumber.DISTANCE))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 if (s.loggedDays > 0) {
                     val net = signedKcal(s.netKcal)
                     val vs = if (l.loggedDays > 0) "vs ${signedKcal(l.netKcal)}" else ""
-                    WeekTile(net, "kcal net", Delta(vs, ThemeTextSecondary), Modifier.weight(1f))
+                    WeekTile(net, "kcal net", Delta(vs, ThemeTextSecondary), Modifier.weight(1f), shareFrom(WeekNumber.CALORIES))
                     val pct = s.proteinPct ?: 0
                     val pctDelta = l.proteinPct?.let { delta((pct - it).toDouble(), "${abs(pct - it)} pts", higherIsGood = true) } ?: Delta("", ThemeTextSecondary)
-                    WeekTile("$pct%", "protein goal", pctDelta, Modifier.weight(1f))
+                    WeekTile("$pct%", "protein goal", pctDelta, Modifier.weight(1f), shareFrom(WeekNumber.PROTEIN))
                 } else {
-                    WeekTile("${s.workouts}", "workouts", delta((s.workouts - l.workouts).toDouble(), "${abs(s.workouts - l.workouts)}", higherIsGood = true), Modifier.weight(1f))
-                    WeekTile("${s.activeDays}/7", "active days", delta((s.activeDays - l.activeDays).toDouble(), "${abs(s.activeDays - l.activeDays)}", higherIsGood = true), Modifier.weight(1f))
+                    WeekTile("${s.workouts}", "workouts", delta((s.workouts - l.workouts).toDouble(), "${abs(s.workouts - l.workouts)}", higherIsGood = true), Modifier.weight(1f), shareFrom(WeekNumber.WORKOUTS))
+                    WeekTile("${s.activeDays}/7", "active days", delta((s.activeDays - l.activeDays).toDouble(), "${abs(s.activeDays - l.activeDays)}", higherIsGood = true), Modifier.weight(1f), shareFrom(WeekNumber.ACTIVE_DAYS))
                 }
             }
             if (s.loggedDays > 0) {
@@ -358,14 +370,24 @@ private fun delta(diff: Double, amount: String, higherIsGood: Boolean): Delta = 
 }
 
 @Composable
-private fun WeekTile(value: String, label: String, delta: Delta, modifier: Modifier) {
-    Column(
+private fun WeekTile(value: String, label: String, delta: Delta, modifier: Modifier, onShare: (() -> Unit)?) {
+    Box(
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
             .background(ThemeTextPrimary.copy(alpha = 0.05f))
-            .padding(vertical = 10.dp, horizontal = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+            .then(if (onShare != null) Modifier.clickable(onClickLabel = "Share $label", onClick = onShare) else Modifier)
+            .padding(vertical = 10.dp, horizontal = 10.dp)
     ) {
+        WeekTileText(value, label, delta, Modifier.align(Alignment.Center))
+        if (onShare != null) {
+            Icon(Icons.Default.Share, contentDescription = null, tint = ThemeTextSecondary, modifier = Modifier.align(Alignment.TopEnd).size(16.dp))
+        }
+    }
+}
+
+@Composable
+private fun WeekTileText(value: String, label: String, delta: Delta, modifier: Modifier) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(value, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = ThemeTextPrimary, maxLines = 1)
         Text(label, fontSize = 12.sp, color = ThemeTextSecondary, maxLines = 1)
         if (delta.text.isNotEmpty()) Text(delta.text, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = delta.color, maxLines = 1)
@@ -655,14 +677,9 @@ private fun JourneyChart(j: JourneyForecast, forecastColor: Color) {
     }
 }
 
-private fun hours(minutes: Long): String = if (minutes >= 60) "${oneDecimal(minutes / 60.0)} h" else "$minutes min"
-private fun km(v: Double): String = if (v >= 10) kotlin.math.round(v).toLong().toString() else oneDecimal(v)
+private fun hours(minutes: Long): String = WeekFormat.hours(minutes)
+private fun km(v: Double): String = WeekFormat.km(v)
 
-/** Like "%.1f" with a dot, whatever the phone's language ("1.5"). */
-private fun oneDecimal(v: Double): String {
-    val tenths = kotlin.math.round(v * 10).toLong()
-    return "${tenths / 10}.${abs(tenths % 10)}"
-}
 private fun signedKcal(v: Double): String = (
     if (v > 0) {
         "+"

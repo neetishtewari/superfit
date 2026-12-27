@@ -1,6 +1,5 @@
 package com.superfit.app.domain
 
-import kotlin.math.floor
 import kotlinx.datetime.LocalDate
 
 /** The four numbers in Today's activity; any of them can be the big one on its share card. */
@@ -9,6 +8,17 @@ enum class DayNumber(val label: String, val heading: String, val words: String) 
     DISTANCE("Distance", "MY DISTANCE", "distance"),
     MOVE("Move time", "MY MOVE TIME", "move time"),
     BURN("Burn", "MY WORKOUT BURN", "workout burn")
+}
+
+/** Today's four numbers on a share card. */
+data class DayNumbers(val day: TodayVsUsual) : NumbersCard {
+    override val choices get() = DayActivityCard.available(day).map { NumbersCard.Choice(it.name, it.label) }
+    override fun withLead(card: ShareCard.Activity, key: String) =
+        DayNumber.entries.firstOrNull { it.name == key }?.let { DayActivityCard.withLead(card, day, it) } ?: card
+    override fun facts(dateLine: String) = DayActivityCard.facts(day, dateLine)
+    override val coachSystem get() = DayActivityCard.COACH_SYSTEM
+    override val roastSystem get() = DayActivityCard.ROAST_SYSTEM
+    override val type get() = "day_activity"
 }
 
 /**
@@ -24,21 +34,12 @@ object DayActivityCard {
     fun of(day: TodayVsUsual, date: LocalDate, lead: DayNumber): ShareCard.Activity? {
         val numbers = available(day)
         if (numbers.isEmpty()) return null
-        val blank = ShareCard.Activity(
-            dateLine = LocalFormat.dayLine(date),
-            heading = "",
-            bigValue = "",
-            bigUnit = "",
-            subtitle = null,
-            stats = emptyList(),
-            day = day
-        )
-        return withLead(blank, if (lead in numbers) lead else numbers.first())
+        val blank = NumbersCard.blank(LocalFormat.dayLine(date), DayNumbers(day))
+        return withLead(blank, day, if (lead in numbers) lead else numbers.first())
     }
 
     /** [card] with [lead] as its big number, and the stand-out line that goes with it. */
-    fun withLead(card: ShareCard.Activity, lead: DayNumber): ShareCard.Activity {
-        val day = card.day ?: return card
+    internal fun withLead(card: ShareCard.Activity, day: TodayVsUsual, lead: DayNumber): ShareCard.Activity {
         val big = stat(day, lead) ?: return card
         val moment = standOut(day, lead)
         return card.copy(
@@ -47,6 +48,7 @@ object DayActivityCard {
             bigUnit = big.unit.orEmpty(),
             // "STEPS 17,966" needs no unit after it.
             stats = available(day).filter { it != lead }.mapNotNull { n -> stat(day, n)?.let { if (n == DayNumber.STEPS) it.copy(unit = null) else it } },
+            leadKey = lead.name,
             moment = moment,
             fairLine = CardLines.fairLine(moment, null)
         )
@@ -72,16 +74,8 @@ object DayActivityCard {
         val (value, usual) = againstUsual(day, number) ?: return null
         // Against a next-to-nothing usual, any day looks huge.
         if (usual < smallestUsual(number)) return null
-        val times = value / usual
-        return when {
-            times >= 2 -> {
-                val tenths = floor(times * 10 + 1e-9).toInt()
-                val text = if (tenths % 10 == 0) "${tenths / 10}" else LocalFormat.decimal(tenths / 10.0, 1)
-                "${text}x my usual ${day.weekday} ${number.words}"
-            }
-            times >= 1.2 -> "${floor((times - 1) * 100 + 1e-9).toInt()}% more ${number.words} than my usual ${day.weekday}"
-            else -> null
-        }
+        val more = NumbersCard.more(value, usual) ?: return null
+        return more.times?.let { "${it}x my usual ${day.weekday} ${number.words}" } ?: "${more.percent}% more ${number.words} than my usual ${day.weekday}"
     }
 
     private fun againstUsual(day: TodayVsUsual, number: DayNumber): Pair<Double, Double>? {
