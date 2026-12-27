@@ -1272,7 +1272,7 @@ private fun CardExtras(card: ShareCard.Activity, main: Color, soft: Color, tile:
     }
     card.shownJourney?.let {
         Spacer(Modifier.height(gap))
-        Text(it, color = soft, fontSize = if (compact) 12.sp else 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(it, color = main, fontSize = size, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

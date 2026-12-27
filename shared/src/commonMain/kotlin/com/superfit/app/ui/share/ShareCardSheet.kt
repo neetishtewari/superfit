@@ -432,6 +432,17 @@ fun ShareCardSheet(card: ShareCard, onDismiss: () -> Unit, onShared: () -> Unit 
                         }
                     }
                 }
+                // Right under the options, so a line that couldn't be written is never missed.
+                failed?.takeIf { it in chips }?.let { chip ->
+                    Text(
+                        "Couldn't write the ${if (chip == CardChip.COACH) "coach line" else "roast"} just now. Tap to try again.",
+                        color = SuperfitTheme.colors.textSecondary,
+                        fontSize = 12.sp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { retries++ }
+                    )
+                }
                 if (streakBase != null) {
                     val offered = streakSummary?.let { StreakCard.available(it) } ?: listOf(StreakChip.COACH, StreakChip.ROAST)
                     Text("On the card", color = SuperfitTheme.colors.textSecondary, fontSize = 13.sp, modifier = Modifier.fillMaxWidth())
@@ -514,16 +525,6 @@ fun ShareCardSheet(card: ShareCard, onDismiss: () -> Unit, onShared: () -> Unit 
                             }
                         }
                     }
-                }
-                failed?.takeIf { it in chips }?.let { chip ->
-                    Text(
-                        "Couldn't write the ${if (chip == CardChip.COACH) "coach line" else "roast"} just now. Tap to try again.",
-                        color = SuperfitTheme.colors.textSecondary,
-                        fontSize = 12.sp,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { retries++ }
-                    )
                 }
                 val saved = if (onPhoto) savedPhoto else savedPlain
                 if (available.isNotEmpty() && chips != saved) {
