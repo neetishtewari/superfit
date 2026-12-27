@@ -12,6 +12,7 @@ import com.superfit.app.domain.CoachStyle
 import com.superfit.app.domain.GoalForecast
 import com.superfit.app.domain.HeartSample
 import com.superfit.app.domain.LocalFormat
+import com.superfit.app.domain.NumbersCard
 import com.superfit.app.domain.PhysiologyEngine
 import com.superfit.app.domain.RoastAngles
 import com.superfit.app.domain.RoastPicker
@@ -72,6 +73,10 @@ class WorkoutCardData(
     private val roasts = RoastStore(userPrefs)
 
     suspend fun enrich(card: ShareCard.Activity): ShareCard.Activity {
+        if (card.numbers != null) {
+            // A day's or a week's card already has its numbers; only the journey line is read here.
+            return card.copy(journey = dayJourney())
+        }
         if (card.workout == null && card.voice == null) return card
         val zone = zone()
         val profile = safe("profile") { log.getProfile() }
@@ -124,10 +129,10 @@ class WorkoutCardData(
         // LINES_VERSION goes up when the prompts change, so older saved lines are written again.
         val key = listOf(LINES_VERSION, chip.key, cardKey(card), style.name).joinToString("|")
         share.savedLine(key)?.let { return it }
-        if (chip == CardChip.ROAST) return workoutRoast(card)?.also { share.saveLine(key, it) }
+        if (chip == CardChip.ROAST) return (card.numbers?.let { numbersRoast(card, it) } ?: workoutRoast(card))?.also { share.saveLine(key, it) }
         val facts = CardLines.facts(card, card.weekCount)
         // v3: runs, walks, swims and rides are counted apart from other workouts.
-        val system = CardLines.COACH_SYSTEM.trimIndent() + style.instruction()
+        val system = (card.numbers?.coachSystem ?: CardLines.COACH_SYSTEM).trimIndent() + style.instruction()
         val maxWords = CardLines.COACH_MAX_WORDS
         repeat(2) {
             val raw = try {
@@ -176,6 +181,13 @@ class WorkoutCardData(
         val angle = RoastPicker.pick(angles, roasts.memory(), today)
         val line = roasts.write(CardLines.ROAST_SYSTEM.trimIndent() + CoachStyle.ROAST.instruction(), CardLines.roastFacts(card, card.weekCount), angle, CardLines.ROAST_MAX_WORDS)
         return line?.also { roasts.remember(today, angle?.family ?: "other", it) }
+    }
+
+    /** A roast of a whole day or week, from the numbers on its card. */
+    private suspend fun numbersRoast(card: ShareCard.Activity, numbers: NumbersCard): String? {
+        val system = numbers.roastSystem.trimIndent() + CoachStyle.ROAST.instruction()
+        val line = roasts.write(system, CardLines.facts(card, null), null, CardLines.ROAST_MAX_WORDS)
+        return line?.also { roasts.remember(Now.today(), numbers.type, it) }
     }
 
     /** "Try another" on a day's roast card: the next thing worth roasting, never the last joke again. */
@@ -274,7 +286,8 @@ class WorkoutCardData(
     }
 
     private fun cardKey(card: ShareCard.Activity): String =
-        card.workout?.merged?.primary?.id ?: card.voice?.let { "voice_${it.id}_${it.timestamp}" } ?: card.dateLine
+        // The day's numbers keep growing, so its line is written again once they have changed.
+        card.numbers?.let { "${it.type}_${CardLines.facts(card, null).hashCode()}" } ?: card.workout?.merged?.primary?.id ?: card.voice?.let { "voice_${it.id}_${it.timestamp}" } ?: card.dateLine
 
     @OptIn(ExperimentalTime::class)
     private fun dateOf(ms: Long, zone: TimeZone): LocalDate = Instant.fromEpochMilliseconds(ms).toLocalDateTime(zone).date

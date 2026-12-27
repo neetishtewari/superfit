@@ -123,7 +123,7 @@ fun ShareCardSheet(card: ShareCard, onDismiss: () -> Unit, onShared: () -> Unit 
     var detailed by remember(card) { mutableStateOf<ShareCard.Activity?>(null) }
     LaunchedEffect(card) {
         // Watch workouts and workouts logged in the app (their sets, reps and week) are both filled in.
-        if (card is ShareCard.Activity && (card.workout != null || card.voice != null)) {
+        if (card is ShareCard.Activity && (card.workout != null || card.voice != null || card.numbers != null)) {
             detailed = host.workoutCards?.enrich(card) ?: card
         }
     }
@@ -168,7 +168,11 @@ fun ShareCardSheet(card: ShareCard, onDismiss: () -> Unit, onShared: () -> Unit 
         }
         retries = 0
     }
-    val available = activityBase?.let { a ->
+    // A day's or week's card: which of its numbers is the big one, the tapped one to start with.
+    val choices = activityBase?.numbers?.choices.orEmpty()
+    var lead by remember(card) { mutableStateOf((card as? ShareCard.Activity)?.leadKey) }
+    val activityLed = activityBase?.let { a -> lead?.let { a.numbers?.withLead(a, it) } ?: a }
+    val available = activityLed?.let { a ->
         CardChip.order(style).filter {
             when (it) {
                 CardChip.HEART -> a.heart != null
@@ -244,7 +248,7 @@ fun ShareCardSheet(card: ShareCard, onDismiss: () -> Unit, onShared: () -> Unit 
             roast = line != null && streakAsk == StreakChip.ROAST
         )
     }
-    val shown = activityBase?.copy(chips = chips, coachLine = coachLine, roastLine = roastLine)
+    val shown = activityLed?.copy(chips = chips, coachLine = coachLine, roastLine = roastLine)
         ?: streakShown
         ?: roastCard?.copy(coachLine = roastText, chips = dayChips, journey = dayJourney, shortRoast = shortRoast, picked = picked)
         ?: base
@@ -386,6 +390,14 @@ fun ShareCardSheet(card: ShareCard, onDismiss: () -> Unit, onShared: () -> Unit 
                         showHint = false
                     }
                 }
+                if (choices.size > 1) {
+                    Text("Big number", color = SuperfitTheme.colors.textSecondary, fontSize = 13.sp, modifier = Modifier.fillMaxWidth())
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        choices.forEach { n ->
+                            SheetChip(n.label, n.key == lead, accent, Modifier.weight(1f)) { lead = n.key }
+                        }
+                    }
+                }
                 if (available.isNotEmpty()) {
                     Text("Add to card", color = SuperfitTheme.colors.textSecondary, fontSize = 13.sp, modifier = Modifier.fillMaxWidth())
                     // One row, so every option is seen at once.
@@ -419,6 +431,17 @@ fun ShareCardSheet(card: ShareCard, onDismiss: () -> Unit, onShared: () -> Unit 
                             }
                         }
                     }
+                }
+                // Right under the options, so a line that couldn't be written is never missed.
+                failed?.takeIf { it in chips }?.let { chip ->
+                    Text(
+                        "Couldn't write the ${if (chip == CardChip.COACH) "coach line" else "roast"} just now. Tap to try again.",
+                        color = SuperfitTheme.colors.textSecondary,
+                        fontSize = 12.sp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { retries++ }
+                    )
                 }
                 if (streakBase != null) {
                     val offered = streakSummary?.let { StreakCard.available(it) } ?: listOf(StreakChip.COACH, StreakChip.ROAST)
@@ -503,16 +526,6 @@ fun ShareCardSheet(card: ShareCard, onDismiss: () -> Unit, onShared: () -> Unit 
                         }
                     }
                 }
-                failed?.takeIf { it in chips }?.let { chip ->
-                    Text(
-                        "Couldn't write the ${if (chip == CardChip.COACH) "coach line" else "roast"} just now. Tap to try again.",
-                        color = SuperfitTheme.colors.textSecondary,
-                        fontSize = 12.sp,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { retries++ }
-                    )
-                }
                 val saved = if (onPhoto) savedPhoto else savedPlain
                 if (available.isNotEmpty() && chips != saved) {
                     Text(
@@ -547,7 +560,7 @@ fun ShareCardSheet(card: ShareCard, onDismiss: () -> Unit, onShared: () -> Unit 
                                         } else {
                                             "day"
                                         }
-                                        is ShareCard.Activity -> "activity"
+                                        is ShareCard.Activity -> card.numbers?.type ?: "activity"
                                         is ShareCard.Best -> "best"
                                     },
                                     photo = photo != null,

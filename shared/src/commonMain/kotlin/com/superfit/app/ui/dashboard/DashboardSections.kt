@@ -57,6 +57,8 @@ import com.superfit.app.data.NutritionEntryEntity
 import com.superfit.app.data.PredictedFood
 import com.superfit.app.data.WorkoutEntryEntity
 import com.superfit.app.domain.CoachPatternEngine
+import com.superfit.app.domain.DayActivityCard
+import com.superfit.app.domain.DayNumber
 import com.superfit.app.domain.Decimals
 import com.superfit.app.domain.HealthApp
 import com.superfit.app.domain.HealthTopic
@@ -66,6 +68,8 @@ import com.superfit.app.domain.currentAge
 import com.superfit.app.theme.*
 import com.superfit.app.ui.components.HealthSourcesLink
 import com.superfit.app.ui.components.SuperfitField
+import kotlinx.datetime.DatePeriod
+import kotlinx.datetime.minus
 
 @Composable
 fun DashboardHeader(
@@ -620,6 +624,12 @@ fun ActivityPerformanceCard(
         // Without a comparison (yesterday shown overnight), the numbers still come from the day's own workouts.
         val today = vsUsual ?: TodayState.vsUsual(state, null, Now.today())
         val usual = today.usual
+        // Tapping a tile shares the day with that number big; a tile still at zero has nothing to share.
+        val shareDate = if (yesterday) Now.today().minus(DatePeriod(days = 1)) else Now.today()
+        val shareable = DayActivityCard.available(today)
+        val shareFrom: (DayNumber) -> (() -> Unit)? = { number ->
+            if (number in shareable) ({ DayActivityCard.of(today, shareDate, number)?.let(onShareWorkout) }) else null
+        }
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 TodayTile(
@@ -628,7 +638,8 @@ fun ActivityPerformanceCard(
                     usual = usual?.let { Decimals.grouped(it.steps.toLong()) },
                     ahead = usual != null && usual.steps > 0 && today.steps >= usual.steps,
                     color = ElectricCyan,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    onShare = shareFrom(DayNumber.STEPS)
                 )
                 TodayTile(
                     label = if (today.distanceEstimated) "Distance (est.)" else "Distance",
@@ -636,7 +647,8 @@ fun ActivityPerformanceCard(
                     usual = usual?.let { "${Decimals.one(it.distanceKm)} km" },
                     ahead = usual != null && usual.distanceKm > 0 && today.distanceKm >= usual.distanceKm,
                     color = ElectricCyan,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    onShare = shareFrom(DayNumber.DISTANCE)
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -646,7 +658,8 @@ fun ActivityPerformanceCard(
                     usual = usual?.let { "${it.moveMinutes} min" },
                     ahead = usual != null && usual.moveMinutes > 0 && today.moveMinutes >= usual.moveMinutes,
                     color = ElectricCyan,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    onShare = shareFrom(DayNumber.MOVE)
                 )
                 TodayTile(
                     label = "Workout burn",
@@ -654,7 +667,8 @@ fun ActivityPerformanceCard(
                     usual = usual?.let { "${it.workoutKcal.toInt()} kcal" },
                     ahead = usual != null && usual.workoutKcal > 0 && today.workoutKcal >= usual.workoutKcal,
                     color = ElectricCyan,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    onShare = shareFrom(DayNumber.BURN)
                 )
             }
             today.coachLine(Now.hour())?.takeUnless { yesterday }?.let { line ->
@@ -940,16 +954,30 @@ private fun AnnotatedString.Builder.appendBold(text: String) {
     }
 }
 
-/** One of Home's activity numbers, with this weekday's usual underneath. */
+/** One of Home's activity numbers, with this weekday's usual underneath. Tapping it shares it, when [onShare] is given. */
 @Composable
-private fun TodayTile(label: String, value: String, usual: String?, ahead: Boolean, color: Color, modifier: Modifier = Modifier) {
+private fun TodayTile(
+    label: String,
+    value: String,
+    usual: String?,
+    ahead: Boolean,
+    color: Color,
+    modifier: Modifier = Modifier,
+    onShare: (() -> Unit)? = null
+) {
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
             .background(ThemeFieldBg)
+            .then(if (onShare != null) Modifier.clickable(onClickLabel = "Share ${label.lowercase()}", onClick = onShare) else Modifier)
             .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
-        Text(text = label, style = MaterialTheme.typography.labelMedium, color = ThemeTextSecondary)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(text = label, style = MaterialTheme.typography.labelMedium, color = ThemeTextSecondary, maxLines = 1, modifier = Modifier.weight(1f))
+            if (onShare != null) {
+                Icon(Icons.Default.Share, contentDescription = null, tint = ThemeTextSecondary, modifier = Modifier.size(16.dp))
+            }
+        }
         Text(text = value, style = MaterialTheme.typography.headlineSmall, color = color)
         if (usual != null) {
             Text(

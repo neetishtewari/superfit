@@ -226,6 +226,7 @@ fun HistoryScreen(
                                 InsightsTab(
                                     report = report,
                                     onOpenJourney = { openTab(2) },
+                                    onShare = { shareCard = it },
                                     bodyNow = {
                                         BodyNowCard(
                                             body = viewModel.body,
