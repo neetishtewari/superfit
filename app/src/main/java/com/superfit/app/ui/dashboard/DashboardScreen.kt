@@ -444,7 +444,9 @@ fun DashboardScreen(
             exit = slideOutVertically(targetOffsetY = { -it }) + fadeOut(),
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .padding(top = 16.dp, start = 16.dp, end = 16.dp)
+                // The app draws behind the clock and battery icons; keep the message below them.
+                .statusBarsPadding()
+                .padding(top = 8.dp, start = 16.dp, end = 16.dp)
                 .zIndex(99f)
         ) {
             Card(
