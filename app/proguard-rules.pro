@@ -17,3 +17,7 @@
 # R8 can't break the binder classes in the minified build.
 -keep class com.android.installreferrer.** { *; }
 -keep class com.google.android.finsky.externalreferrer.** { *; }
+
+# R8 renames EdgeToEdge.enable in the Play build. Play Console's "edge-to-edge" notice appears to come
+# from scanning the uploaded app for that call, so keep its name for Play to find. Harmless if not.
+-keep class androidx.activity.EdgeToEdge { public static void enable(...); }
