@@ -75,7 +75,9 @@ import androidx.compose.ui.unit.sp
 import com.superfit.app.data.RoastCardData
 import com.superfit.app.domain.CardChip
 import com.superfit.app.domain.CoachStyle
+import com.superfit.app.domain.DayActivityCard
 import com.superfit.app.domain.DayChip
+import com.superfit.app.domain.DayNumber
 import com.superfit.app.domain.PhotoFill
 import com.superfit.app.domain.PhotoFrame
 import com.superfit.app.domain.RoastCard
@@ -123,7 +125,7 @@ fun ShareCardSheet(card: ShareCard, onDismiss: () -> Unit, onShared: () -> Unit 
     var detailed by remember(card) { mutableStateOf<ShareCard.Activity?>(null) }
     LaunchedEffect(card) {
         // Watch workouts and workouts logged in the app (their sets, reps and week) are both filled in.
-        if (card is ShareCard.Activity && (card.workout != null || card.voice != null)) {
+        if (card is ShareCard.Activity && (card.workout != null || card.voice != null || card.day != null)) {
             detailed = host.workoutCards?.enrich(card) ?: card
         }
     }
@@ -168,7 +170,11 @@ fun ShareCardSheet(card: ShareCard, onDismiss: () -> Unit, onShared: () -> Unit 
         }
         retries = 0
     }
-    val available = activityBase?.let { a ->
+    // A day's activity card: which of its numbers is the big one, the tapped one to start with.
+    val dayNumbers = activityBase?.day?.let { DayActivityCard.available(it) }.orEmpty()
+    var lead by remember(card) { mutableStateOf(dayNumbers.firstOrNull { it.heading == (card as? ShareCard.Activity)?.heading }) }
+    val activityLed = activityBase?.let { a -> lead?.let { DayActivityCard.withLead(a, it) } ?: a }
+    val available = activityLed?.let { a ->
         CardChip.order(style).filter {
             when (it) {
                 CardChip.HEART -> a.heart != null
@@ -244,7 +250,7 @@ fun ShareCardSheet(card: ShareCard, onDismiss: () -> Unit, onShared: () -> Unit 
             roast = line != null && streakAsk == StreakChip.ROAST
         )
     }
-    val shown = activityBase?.copy(chips = chips, coachLine = coachLine, roastLine = roastLine)
+    val shown = activityLed?.copy(chips = chips, coachLine = coachLine, roastLine = roastLine)
         ?: streakShown
         ?: roastCard?.copy(coachLine = roastText, chips = dayChips, journey = dayJourney, shortRoast = shortRoast, picked = picked)
         ?: base
@@ -384,6 +390,14 @@ fun ShareCardSheet(card: ShareCard, onDismiss: () -> Unit, onShared: () -> Unit 
                         photo = null
                         frame = PhotoFrame()
                         showHint = false
+                    }
+                }
+                if (dayNumbers.size > 1) {
+                    Text("Big number", color = SuperfitTheme.colors.textSecondary, fontSize = 13.sp, modifier = Modifier.fillMaxWidth())
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        dayNumbers.forEach { n ->
+                            SheetChip(n.label, n == lead, accent, Modifier.weight(1f)) { lead = n }
+                        }
                     }
                 }
                 if (available.isNotEmpty()) {
@@ -547,7 +561,7 @@ fun ShareCardSheet(card: ShareCard, onDismiss: () -> Unit, onShared: () -> Unit 
                                         } else {
                                             "day"
                                         }
-                                        is ShareCard.Activity -> "activity"
+                                        is ShareCard.Activity -> if (card.day != null) "day_activity" else "activity"
                                         is ShareCard.Best -> "best"
                                     },
                                     photo = photo != null,

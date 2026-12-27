@@ -39,7 +39,7 @@ object UsageEvents {
     fun workoutsConnected() = log("workouts_connected")
 
     /**
-     * [type]: day, activity, best, roast or a recap card. For workout and best cards also: whether a
+     * [type]: day, activity, day_activity (Today's four numbers), best, roast or a recap card. For workout and best cards also: whether a
      * photo was used and zoomed/moved, numbers only or with the stand-out line, where the stats sat,
      * and whether the heart-rate line was on it.
      */

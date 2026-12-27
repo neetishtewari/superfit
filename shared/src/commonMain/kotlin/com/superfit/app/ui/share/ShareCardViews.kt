@@ -667,7 +667,9 @@ private fun ColumnScope.ActivityBody(card: ShareCard.Activity, accent: Color) {
     val busy = card.shownCoach != null || card.shownRoast != null || card.strength != null ||
         (momentOf(card) != null && card.shownJourney != null) ||
         (onBib && (card.shownHeart != null || momentOf(card) != null || card.shownJourney != null))
-    val big = if (busy) 72.sp else 92.sp
+    val full = if (busy) 72 else 92
+    // A day's steps run to six figures; workout numbers are short and keep their full size.
+    val big = (if (card.day != null) bigValueSize(card.bigValue, full) else full).sp
     if (onBib) {
         // The bib's band already names the workout.
         Spacer(Modifier.height(if (busy) 4.dp else 20.dp))
@@ -689,7 +691,7 @@ private fun ColumnScope.ActivityBody(card: ShareCard.Activity, accent: Color) {
         val shown = big * BigScale
         Text(card.bigValue, color = TextMain, fontSize = shown, fontWeight = if (BigFont != null) FontWeight.Black else FontWeight.ExtraBold, fontFamily = BigFont, lineHeight = shown, maxLines = 1)
         Spacer(Modifier.width(8.dp))
-        Text(card.bigUnit, color = accent, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = if (busy) 10.dp else 14.dp))
+        Text(card.bigUnit, color = accent, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, modifier = Modifier.padding(bottom = if (busy) 10.dp else 14.dp))
     }
     card.subtitle?.let {
         Spacer(Modifier.height(10.dp))
@@ -717,7 +719,9 @@ private fun ColumnScope.ActivityBody(card: ShareCard.Activity, accent: Color) {
     CardExtras(card, TextMain, TextSoft, TileBackground, compact = false)
     Spacer(Modifier.weight(1f))
     if (!statsFirst) {
-        ActivityStats(card, busy)
+        // The day's other three numbers sit on one row, clear of whatever was added above them.
+        if (card.day != null) Spacer(Modifier.height(14.dp))
+        ActivityStats(card, busy || card.day != null)
         Spacer(Modifier.height(6.dp))
     }
 }

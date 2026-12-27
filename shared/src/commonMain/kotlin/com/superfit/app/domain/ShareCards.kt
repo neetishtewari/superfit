@@ -94,7 +94,9 @@ sealed interface ShareCard {
         val fairLine: String? = null,
         /** Workouts this week up to this one (walks not counted), for the AI lines' facts. */
         /** How many of this kind (runs, walks, swims, rides or other workouts) so far this week, this one included. */
-        val weekCount: CardCount? = null
+        val weekCount: CardCount? = null,
+        /** Set for the card of a whole day's activity (Today's four numbers) instead of one workout. */
+        val day: TodayVsUsual? = null
     ) : ShareCard {
         val showMoment: Boolean get() = CardChip.STANDOUT in chips && moment != null
         val shownHeart: HeartLine? get() = heart?.takeIf { CardChip.HEART in chips }
