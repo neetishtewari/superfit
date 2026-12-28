@@ -4,7 +4,7 @@ import kotlin.math.floor
 
 /**
  * Several numbers on one share card, any of which can be the big one: a day's activity
- * ([DayNumbers]) or a week's report ([WeekNumbers]). The card is a workout card underneath, so it
+ * ([DayNumbers]), a week's report ([WeekNumbers]) or a stats page ([StatNumbers]). The card is a workout card underneath, so it
  * has the same photo, styles and add-ons.
  */
 sealed interface NumbersCard {
@@ -19,6 +19,9 @@ sealed interface NumbersCard {
 
     /** The facts the AI may use for its coach line or roast, one per line. */
     fun facts(dateLine: String): String
+
+    /** False when the card has nothing the AI may be told, so Coach and Roast aren't offered. */
+    val aiReady: Boolean get() = true
 
     val coachSystem: String
     val roastSystem: String

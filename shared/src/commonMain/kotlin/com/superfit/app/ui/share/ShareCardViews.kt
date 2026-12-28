@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -67,6 +68,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import com.superfit.app.domain.CardChart
 import com.superfit.app.domain.CardChip
 import com.superfit.app.domain.CardStat
 import com.superfit.app.domain.Effort
@@ -75,6 +77,7 @@ import com.superfit.app.domain.PhotoFill
 import com.superfit.app.domain.PhotoFrame
 import com.superfit.app.domain.ShareCard
 import com.superfit.app.domain.ShareCards
+import com.superfit.app.domain.StatNumbers
 import com.superfit.app.domain.StrengthCardDetail
 import com.superfit.app.domain.WeekMark
 import com.superfit.app.theme.ElectricCyan
@@ -666,7 +669,8 @@ private fun ColumnScope.ActivityBody(card: ShareCard.Activity, accent: Color) {
     val onBib = LocalOnBib.current
     val busy = card.shownCoach != null || card.shownRoast != null || card.strength != null ||
         (momentOf(card) != null && card.shownJourney != null) ||
-        (onBib && (card.shownHeart != null || momentOf(card) != null || card.shownJourney != null))
+        (card.chart != null && (momentOf(card) != null || card.shownJourney != null)) ||
+        (onBib && (card.chart != null || card.shownHeart != null || momentOf(card) != null || card.shownJourney != null))
     val full = if (busy) 72 else 92
     // A day's or week's numbers run to six figures; workout numbers are short and keep their full size.
     val big = (if (card.numbers != null) bigValueSize(card.bigValue, full) else full).sp
@@ -712,6 +716,10 @@ private fun ColumnScope.ActivityBody(card: ShareCard.Activity, accent: Color) {
             EffortLegend(heart, TextSoft)
         }
     }
+    card.chart?.let {
+        Spacer(Modifier.height(if (busy) 14.dp else 22.dp))
+        ChartBars(it, accent, TextSoft, Divider, Modifier.fillMaxWidth().height(if (busy) 60.dp else 84.dp))
+    }
     card.strength?.let {
         Spacer(Modifier.height(18.dp))
         StrengthBlock(it, accent, TextMain, TextSoft, TileBackground, compact = false, showGear = CardChip.WEIGHTS in card.chips)
@@ -735,7 +743,7 @@ private fun ActivityStats(card: ShareCard.Activity, busy: Boolean) {
             row.forEach { stat ->
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(if (busy) shortLabel(stat.label) else stat.label, color = TextSoft, fontSize = 11.sp, letterSpacing = 1.sp, maxLines = 1)
-                    ValueWithUnit(stat.value, stat.unit, valueSize = if (busy) 22.sp else 26.sp, unitSize = if (busy) 12.sp else 13.sp)
+                    ValueWithUnit(stat.value, stat.unit, valueSize = if (busy) rowValueSize(card, 22).sp else 26.sp, unitSize = if (busy) 12.sp else 13.sp)
                 }
             }
             repeat(perRow - row.size) { Spacer(Modifier.weight(1f)) }
@@ -1126,13 +1134,17 @@ private fun PhotoStats(card: ShareCard, accent: Color) {
                     EffortLegend(heart, PhotoSoft)
                 }
             }
+            card.chart?.let {
+                Spacer(Modifier.height(10.dp))
+                ChartBars(it, accent, PhotoSoft, Color.White.copy(alpha = 0.25f), Modifier.fillMaxWidth().height(54.dp))
+            }
             if (card.stats.isNotEmpty()) {
                 Spacer(Modifier.height(12.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     card.stats.take(3).forEach { stat ->
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(shortLabel(stat.label), color = PhotoSoft, fontSize = 10.sp, letterSpacing = 1.sp, maxLines = 1)
-                            ValueWithUnit(stat.value, stat.unit, valueSize = 20.sp, unitSize = 11.sp)
+                            ValueWithUnit(stat.value, stat.unit, valueSize = rowValueSize(card, 20).sp, unitSize = 11.sp)
                         }
                     }
                 }
@@ -1273,6 +1285,47 @@ private fun CardExtras(card: ShareCard.Activity, main: Color, soft: Color, tile:
     card.shownJourney?.let {
         Spacer(Modifier.height(gap))
         Text(it, color = main, fontSize = size, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/**
+ * A stats card's bars, or dots for weigh-ins, with their labels underneath and no scale: the big
+ * number says how much, the bars show how the days went. A day with nothing is a low mark in [empty].
+ */
+@Composable
+private fun ChartBars(chart: CardChart, accent: Color, soft: Color, empty: Color, modifier: Modifier) {
+    Canvas(modifier) {
+        val values = chart.values.mapNotNull { it }
+        if (values.isEmpty()) return@Canvas
+        val hi = values.max()
+        val lo = if (chart.dots) values.min() else 0.0
+        val slot = size.width / chart.values.size
+        val gap = (if (chart.values.size > 12) 2.dp else 6.dp).toPx()
+        chart.values.forEachIndexed { i, v ->
+            if (chart.dots) {
+                if (v != null) {
+                    val pad = 5.dp.toPx()
+                    val up = if (hi > lo) (v - lo) / (hi - lo) else 0.5
+                    drawCircle(accent, radius = 4.dp.toPx(), center = Offset(slot * i + slot / 2, size.height - pad - (up * (size.height - 2 * pad)).toFloat()))
+                }
+            } else {
+                val h = if (v == null || v <= 0) 3.dp.toPx() else maxOf(3.dp.toPx(), (v / hi * size.height).toFloat())
+                drawRoundRect(
+                    color = if (v == null || v <= 0) empty else accent,
+                    topLeft = Offset(slot * i + gap / 2, size.height - h),
+                    size = androidx.compose.ui.geometry.Size(slot - gap, h),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(minOf(4.dp.toPx(), (slot - gap) / 2))
+                )
+            }
+        }
+    }
+    Spacer(Modifier.height(4.dp))
+    Row(Modifier.fillMaxWidth()) {
+        chart.labels.forEachIndexed { i, label ->
+            // A date is wider than its bar on a month's chart; the last one ends at the edge instead of past it.
+            val align = if (i == chart.labels.lastIndex && chart.labels.size > 12) Alignment.End else Alignment.CenterHorizontally
+            Text(label, color = soft, fontSize = 10.sp, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f).wrapContentWidth(align, unbounded = true))
+        }
     }
 }
 
@@ -1473,6 +1526,17 @@ private fun bigValueSize(value: String, full: Int): Int = when {
     value.length == 5 -> full * 7 / 8
     value.length == 6 -> full * 3 / 4
     else -> full * 5 / 8
+}
+
+/** Three numbers in a row on a stats card, all a little smaller when one is long ("104,784", "16,560 kcal"). */
+private fun rowValueSize(card: ShareCard.Activity, full: Int): Int {
+    if (card.numbers !is StatNumbers) return full
+    val longest = card.stats.maxOfOrNull { it.value.length + (it.unit?.length ?: 0) } ?: 0
+    return when {
+        longest >= 9 -> full - 5
+        longest >= 6 -> full - 2
+        else -> full
+    }
 }
 
 private fun shortLabel(label: String): String = if (label == "AVG HEART RATE") "AVG HR" else label

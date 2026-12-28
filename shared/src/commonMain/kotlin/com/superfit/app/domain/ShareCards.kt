@@ -95,10 +95,12 @@ sealed interface ShareCard {
         /** Workouts this week up to this one (walks not counted), for the AI lines' facts. */
         /** How many of this kind (runs, walks, swims, rides or other workouts) so far this week, this one included. */
         val weekCount: CardCount? = null,
-        /** Set for the card of a whole day's activity or a week, instead of one workout. */
+        /** Set for the card of a whole day's activity, a week or a stats page, instead of one workout. */
         val numbers: NumbersCard? = null,
         /** Which of [numbers] is the big one. */
-        val leadKey: String? = null
+        val leadKey: String? = null,
+        /** The big number's bars, on a stats card; null when it has none or the person turned it off. */
+        val chart: CardChart? = null
     ) : ShareCard {
         val showMoment: Boolean get() = CardChip.STANDOUT in chips && moment != null
         val shownHeart: HeartLine? get() = heart?.takeIf { CardChip.HEART in chips }

@@ -25,3 +25,15 @@ workout burn) should be shareable like workouts and personal bests, with a photo
   the AI lines are never told them.
 - Stand-out compares with last week, rounded down.
 - A day's card and a week's card share one interface (`NumbersCard`), so the share screen treats them alike.
+
+## Added 2026-12-28: the cards in Progress > Stats
+
+- Neetish: "make stats card shareable too". Every card on a stats page, and every row in the Stats
+  list, has a share icon that opens the same share screen for the days on show (day, week, month,
+  year, and earlier ones). A card with nothing in it has no icon.
+- The card carries its chart. "Chart" under "Add to card" turns it off, and the choice is remembered.
+- Under the big number: the page's other numbers, then the total and best day where they mean something.
+- Weight, body fat and calories eaten show only when they are the big number, and the AI is never told
+  them. Pages with nothing the AI may hear (Body, Diet Quality) don't offer Coach or Roast.
+- Stand-out compares with the stretch before, only for numbers where more is plainly good, rounded down.
+- `StatFormat` writes the numbers for both the stats page and the card, so they always match.

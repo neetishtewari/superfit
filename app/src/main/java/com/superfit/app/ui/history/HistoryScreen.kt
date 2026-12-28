@@ -302,7 +302,8 @@ fun HistoryScreen(
                                 onOpen = { p, r ->
                                     statsRange = r.name
                                     statsPage = p.name
-                                }
+                                },
+                                onShare = { shareCard = it }
                             )
                             2 -> viewModel.journey?.let { journey ->
                                 JourneyTab(
@@ -388,7 +389,8 @@ fun HistoryScreen(
                     data = viewModel.statsData,
                     page = com.superfit.app.domain.StatPage.valueOf(name),
                     startRange = com.superfit.app.domain.StatRange.valueOf(statsRange),
-                    onBack = { statsPage = null }
+                    onBack = { statsPage = null },
+                    onShare = { shareCard = it }
                 )
             }
         }

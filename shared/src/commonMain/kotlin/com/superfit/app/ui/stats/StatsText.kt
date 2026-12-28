@@ -2,6 +2,7 @@ package com.superfit.app.ui.stats
 
 import com.superfit.app.domain.LocalFormat
 import com.superfit.app.domain.StatBar
+import com.superfit.app.domain.StatFormat
 import com.superfit.app.domain.StatKind
 import com.superfit.app.domain.StatMetric
 import com.superfit.app.domain.StatRange
@@ -15,40 +16,9 @@ import kotlinx.datetime.LocalTime
 /** The words and numbers on the stats pages, in the phone's own number and date style. */
 object StatsText {
 
-    /** A value with its unit split off, so the unit can be set smaller: "8,432" + "", "7.25" + "km". */
-    data class Value(val number: String, val unit: String)
+    fun value(metric: StatMetric, v: Double, averaged: Boolean = false): StatFormat.Value = StatFormat.value(metric, v, averaged)
 
-    fun value(metric: StatMetric, v: Double, averaged: Boolean = false): Value = when (metric) {
-        StatMetric.SLEEP -> {
-            val minutes = (v * 60).roundToLong()
-            Value("${minutes / 60}h ${minutes % 60}m", "")
-        }
-        StatMetric.MOVE -> {
-            val minutes = v.roundToLong()
-            if (minutes >= 60) Value("${minutes / 60}h ${minutes % 60}m", "") else Value(LocalFormat.integer(minutes), "min")
-        }
-        StatMetric.DISTANCE -> Value(
-            LocalFormat.decimal(
-                v,
-                if (v >= 100) {
-                    0
-                } else if (v >= 10) {
-                    1
-                } else {
-                    2
-                }
-            ),
-            "km"
-        )
-        StatMetric.WEIGHT, StatMetric.BODY_FAT -> Value(LocalFormat.decimal(v, 1), metric.unit)
-        StatMetric.WORKOUTS -> Value(
-            if (averaged && v % 1.0 != 0.0) LocalFormat.decimal(v, 1) else LocalFormat.integer(v.roundToLong()),
-            if (!averaged && v.roundToLong() == 1L) "workout" else "workouts"
-        )
-        else -> Value(LocalFormat.integer(v.roundToLong()), metric.unit)
-    }
-
-    fun plain(metric: StatMetric, v: Double): String = value(metric, v).let { if (it.unit.isEmpty()) it.number else "${it.number} ${it.unit}" }
+    fun plain(metric: StatMetric, v: Double): String = StatFormat.plain(metric, v)
 
     /** The line above the chart: which days this is. */
     fun window(w: StatWindow): String = when (w.range) {
