@@ -143,7 +143,10 @@ fun ShareCardSheet(card: ShareCard, onDismiss: () -> Unit, onShared: () -> Unit 
     var retries by remember(card) { mutableStateOf(0) }
     val base = detailed ?: card
     val activityBase = base as? ShareCard.Activity
+    // Weight and calories eaten are never told to the AI, so their cards have no coach line or roast.
+    val aiReady = activityBase?.numbers?.aiReady != false
     val wantsAi = when {
+        !aiReady -> null
         CardChip.COACH in chips && coachLine == null -> CardChip.COACH
         CardChip.ROAST in chips && roastLine == null -> CardChip.ROAST
         else -> null
@@ -168,15 +171,18 @@ fun ShareCardSheet(card: ShareCard, onDismiss: () -> Unit, onShared: () -> Unit 
         }
         retries = 0
     }
-    // A day's or week's card: which of its numbers is the big one, the tapped one to start with.
+    // A day's, week's or stats card: which of its numbers is the big one, the tapped one to start with.
     val choices = activityBase?.numbers?.choices.orEmpty()
     var lead by remember(card) { mutableStateOf((card as? ShareCard.Activity)?.leadKey) }
+    // A stats card's chart, remembered from the last time it was switched.
+    var showChart by remember { mutableStateOf(cardPrefs.showChart) }
     val activityLed = activityBase?.let { a -> lead?.let { a.numbers?.withLead(a, it) } ?: a }
     val available = activityLed?.let { a ->
         CardChip.order(style).filter {
             when (it) {
                 CardChip.HEART -> a.heart != null
                 CardChip.STANDOUT -> a.moment != null
+                CardChip.COACH, CardChip.ROAST -> aiReady
                 CardChip.JOURNEY -> a.journey != null
                 CardChip.WEIGHTS -> a.strength?.hasGear == true
                 else -> true
@@ -248,7 +254,7 @@ fun ShareCardSheet(card: ShareCard, onDismiss: () -> Unit, onShared: () -> Unit 
             roast = line != null && streakAsk == StreakChip.ROAST
         )
     }
-    val shown = activityLed?.copy(chips = chips, coachLine = coachLine, roastLine = roastLine)
+    val shown = activityLed?.let { it.copy(chips = chips, coachLine = coachLine, roastLine = roastLine, chart = it.chart.takeIf { showChart }) }
         ?: streakShown
         ?: roastCard?.copy(coachLine = roastText, chips = dayChips, journey = dayJourney, shortRoast = shortRoast, picked = picked)
         ?: base
@@ -398,16 +404,23 @@ fun ShareCardSheet(card: ShareCard, onDismiss: () -> Unit, onShared: () -> Unit 
                         }
                     }
                 }
-                if (available.isNotEmpty()) {
+                val hasChart = activityLed?.chart != null
+                if (available.isNotEmpty() || hasChart) {
                     Text("Add to card", color = SuperfitTheme.colors.textSecondary, fontSize = 13.sp, modifier = Modifier.fillMaxWidth())
                     // One row, so every option is seen at once.
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (hasChart) {
+                            SheetChip("Chart", showChart, accent, Modifier.weight(chipWeight("Chart"))) {
+                                showChart = !showChart
+                                cardPrefs.showChart = showChart
+                            }
+                        }
                         available.forEach { chip ->
                             val on = chip in chips
                             val label = if (chip == CardChip.HEART) "Heart" else chip.label
                             Box(
                                 Modifier
-                                    .weight(1f)
+                                    .weight(chipWeight(label))
                                     .clip(RoundedCornerShape(50))
                                     .background(if (on) accent else SuperfitTheme.colors.fieldBg)
                                     .clickable {
@@ -598,6 +611,9 @@ fun ShareCardSheet(card: ShareCard, onDismiss: () -> Unit, onShared: () -> Unit 
         }
     }
 }
+
+/** Longer words get a wider chip, so "Stand-out" isn't cut off beside four others on a small phone. */
+private fun chipWeight(label: String): Float = label.length + 3f
 
 /** One on/off choice in a row of equal chips, filled with the accent when on. */
 @Composable

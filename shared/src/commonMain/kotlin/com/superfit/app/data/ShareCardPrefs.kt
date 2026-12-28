@@ -31,6 +31,11 @@ class ShareCardPrefs(private val prefs: Prefs) {
         get() = prefs.getString(KEY_STYLE, null)
         set(value) = prefs.edit { putString(KEY_STYLE, value) }
 
+    /** Whether a shared stats card carries its chart (on until turned off). */
+    var showChart: Boolean
+        get() = prefs.getBoolean(KEY_CHART, true)
+        set(value) = prefs.edit { putBoolean(KEY_CHART, value) }
+
     /** This phone's own invite code, made the first time it's needed. Random: nothing about the person. */
     val inviteCode: String
         get() {
@@ -106,6 +111,7 @@ class ShareCardPrefs(private val prefs: Prefs) {
         private const val KEY_HINT_SHOWN = "photo_hint_shown"
         private const val KEY_CHIPS_PHOTO = "chips_photo"
         private const val KEY_CHIPS_PLAIN = "chips_plain"
+        private const val KEY_CHART = "stat_chart"
         private const val KEY_SHOW_WEIGHT = "show_weight"
         private const val KEY_STYLE = "card_style"
         private const val KEY_INVITE_CODE = "invite_code"

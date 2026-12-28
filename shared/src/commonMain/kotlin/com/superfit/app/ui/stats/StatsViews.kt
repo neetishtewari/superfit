@@ -27,6 +27,7 @@ import androidx.compose.material.icons.automirrored.rounded.DirectionsWalk
 import androidx.compose.material.icons.automirrored.rounded.TrendingDown
 import androidx.compose.material.icons.automirrored.rounded.TrendingFlat
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.rounded.BakeryDining
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.ChevronLeft
@@ -53,6 +54,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -80,10 +82,13 @@ import com.superfit.app.data.StatGoals
 import com.superfit.app.data.StatsData
 import com.superfit.app.domain.HealthApp
 import com.superfit.app.domain.LocalFormat
+import com.superfit.app.domain.ShareCard
 import com.superfit.app.domain.SleepSpan
 import com.superfit.app.domain.StatBar
+import com.superfit.app.domain.StatFormat
 import com.superfit.app.domain.StatKind
 import com.superfit.app.domain.StatMetric
+import com.superfit.app.domain.StatNumbers
 import com.superfit.app.domain.StatPage
 import com.superfit.app.domain.StatRange
 import com.superfit.app.domain.StatWindow
@@ -105,6 +110,7 @@ import kotlin.math.log10
 import kotlin.math.pow
 import kotlin.time.ExperimentalTime
 import kotlin.time.Instant
+import kotlinx.coroutines.launch
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.minus
@@ -150,7 +156,15 @@ private val StatPage.lead: StatMetric get() = metrics.first()
  * average for the chosen stretch and a small chart. Tapping a row opens its page.
  */
 @Composable
-fun StatsTab(data: StatsData, version: Int, onOpen: (StatPage, StatRange) -> Unit, modifier: Modifier = Modifier) {
+fun StatsTab(
+    data: StatsData,
+    version: Int,
+    onOpen: (StatPage, StatRange) -> Unit,
+    modifier: Modifier = Modifier,
+    /** Opens the share screen with a card's numbers; null leaves the share icons off. */
+    onShare: ((ShareCard) -> Unit)? = null
+) {
+    val scope = rememberCoroutineScope()
     var range by rememberSaveable { mutableStateOf(StatRange.WEEK) }
     val pages by produceState<List<Pair<StatPage, StatWindow>>?>(null, version) {
         value = data.pages().map { page ->
@@ -184,7 +198,21 @@ fun StatsTab(data: StatsData, version: Int, onOpen: (StatPage, StatRange) -> Uni
         }
         list.forEach { (page, _) ->
             val w = shown[page] ?: return@forEach
-            StatsRow(page, w, onClick = { onOpen(page, range) })
+            val share = onShare?.takeIf { (w.headline ?: 0.0) > 0 }
+            StatsRow(
+                page,
+                w,
+                onClick = { onOpen(page, range) },
+                onShare = share?.let {
+                    {
+                        // The page's other numbers go on the card too, so they're read now.
+                        scope.launch {
+                            val all = page.metrics.filter { data.hasData(it) }.map { data.window(it, w.range, 0) }
+                            StatNumbers.card(all, w.metric)?.let(it)
+                        }
+                    }
+                }
+            )
         }
         missingHint(list.map { it.first })?.let { HintBox(it) }
     }
@@ -216,7 +244,7 @@ private fun HintBox(text: String) {
 }
 
 @Composable
-private fun StatsRow(page: StatPage, w: StatWindow, onClick: () -> Unit) {
+private fun StatsRow(page: StatPage, w: StatWindow, onClick: () -> Unit, onShare: (() -> Unit)?) {
     val color = metricColor(w.metric)
     Row(
         modifier = Modifier
@@ -253,7 +281,15 @@ private fun StatsRow(page: StatPage, w: StatWindow, onClick: () -> Unit) {
                 Text("Nothing in these days", fontSize = 14.sp, color = ThemeTextTertiary)
             }
         }
-        MiniChart(w, color, Modifier.width(88.dp).height(36.dp))
+        MiniChart(w, color, Modifier.width(if (onShare != null) 72.dp else 88.dp).height(36.dp))
+        if (onShare != null) ShareIcon(page.title, onShare)
+    }
+}
+
+@Composable
+private fun ShareIcon(what: String, onClick: () -> Unit) {
+    IconButton(onClick = onClick, modifier = Modifier.size(36.dp)) {
+        Icon(Icons.Filled.Share, contentDescription = "Share $what", tint = ThemeTextSecondary, modifier = Modifier.size(18.dp))
     }
 }
 
@@ -318,7 +354,9 @@ fun StatsPageScreen(
     page: StatPage,
     startRange: StatRange,
     onBack: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** Opens the share screen with a card's numbers; null leaves the share icons off. */
+    onShare: ((ShareCard) -> Unit)? = null
 ) {
     var range by rememberSaveable(page) { mutableStateOf(startRange) }
     var offset by rememberSaveable(page) { mutableStateOf(0) }
@@ -391,9 +429,10 @@ fun StatsPageScreen(
             }
         } else {
             shown.forEach { w ->
+                val share: (() -> Unit)? = onShare?.takeIf { (w.headline ?: 0.0) > 0 }?.let { open -> { StatNumbers.card(shown, w.metric)?.let(open) } }
                 when {
-                    w.metric == StatMetric.SLEEP && range == StatRange.DAY -> NightCard(data, w)
-                    else -> StatCard(w, data.goal(goals, w.metric))
+                    w.metric == StatMetric.SLEEP && range == StatRange.DAY -> NightCard(data, w, share)
+                    else -> StatCard(w, data.goal(goals, w.metric), share)
                 }
             }
             shown.firstNotNullOfOrNull { StatsText.bestMonth(it) }?.let { HintBox(it) }
@@ -418,20 +457,21 @@ private fun CardShell(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun CardTitle(metric: StatMetric) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+private fun CardTitle(metric: StatMetric, onShare: (() -> Unit)?) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Icon(metricIcon(metric), contentDescription = null, tint = metricColor(metric), modifier = Modifier.size(18.dp))
-        Text(metric.title, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = ThemeTextSecondary)
+        Text(metric.title, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = ThemeTextSecondary, modifier = Modifier.weight(1f))
+        if (onShare != null) ShareIcon(metric.title, onShare)
     }
 }
 
 /** A number's card: the big number, what it is, how it compares, and the chart with tappable bars. */
 @Composable
-private fun StatCard(w: StatWindow, goal: Double?) {
+private fun StatCard(w: StatWindow, goal: Double?, onShare: (() -> Unit)?) {
     var picked by remember(w) { mutableStateOf<Int?>(null) }
     val bar = picked?.let { w.bars.getOrNull(it) }
     CardShell {
-        CardTitle(w.metric)
+        CardTitle(w.metric, onShare)
         val big = if (bar != null) bar.value else w.headline
         if (big != null) {
             BigValue(w.metric, big, averaged = bar?.month != null || (bar == null && w.metric.kind != StatKind.COUNT && w.range != StatRange.DAY), size = 30)
@@ -584,9 +624,9 @@ private fun StatChart(w: StatWindow, goal: Double?, picked: Int?, onPick: (Int) 
     }
     // Labels under the bars, spaced so they never crowd.
     Row(Modifier.fillMaxWidth().padding(end = 40.dp, top = 4.dp)) {
-        w.bars.forEachIndexed { i, b ->
+        w.bars.indices.forEach { i ->
             Text(
-                label(w, i, b),
+                StatFormat.label(w, i),
                 fontSize = 11.sp,
                 color = ThemeTextTertiary,
                 maxLines = 1,
@@ -598,23 +638,16 @@ private fun StatChart(w: StatWindow, goal: Double?, picked: Int?, onPick: (Int) 
     }
 }
 
-private fun label(w: StatWindow, i: Int, b: StatBar): String = when (w.range) {
-    StatRange.DAY -> if ((b.hour ?: 0) % 6 == 0) LocalFormat.shortClock(kotlinx.datetime.LocalTime(b.hour ?: 0, 0)).replace(":00", "") else ""
-    StatRange.WEEK -> b.date?.let { LocalFormat.weekday(it).take(1) } ?: ""
-    StatRange.MONTH -> if ((w.bars.size - 1 - i) % 7 == 0) b.date?.day?.toString() ?: "" else ""
-    StatRange.YEAR -> b.month?.let { LocalFormat.monthYear(kotlinx.datetime.LocalDate(it.year, it.month, 1)).take(1) } ?: ""
-}
-
 /** Sleep in Day view: the night drawn from falling asleep to waking, with wakes as gaps. */
 @OptIn(ExperimentalTime::class)
 @Composable
-private fun NightCard(data: StatsData, w: StatWindow) {
+private fun NightCard(data: StatsData, w: StatWindow, onShare: (() -> Unit)?) {
     val date = w.from
     val spans by produceState<List<SleepSpan>?>(null, date) { value = data.night(date) ?: emptyList() }
     val color = metricColor(StatMetric.SLEEP)
     val track = ThemeFieldBg
     CardShell {
-        CardTitle(StatMetric.SLEEP)
+        CardTitle(StatMetric.SLEEP, onShare)
         val list = spans
         val asleep = list?.sumOf { it.endMs - it.startMs }?.let { it / 3_600_000.0 }?.takeIf { it > 0 } ?: w.headline
         if (asleep != null) BigValue(StatMetric.SLEEP, asleep, averaged = false, size = 30) else Text("–", fontSize = 30.sp, color = ThemeTextTertiary)

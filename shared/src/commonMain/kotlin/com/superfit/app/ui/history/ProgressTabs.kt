@@ -207,7 +207,8 @@ fun ProgressTabs(
                             onOpen = { sp, r ->
                                 statsRange = r.name
                                 statsPage = sp.name
-                            }
+                            },
+                            onShare = { shareCard = it }
                         )
                         page == 2 && p != null -> JourneyTab(
                             j = p.progress.journey,
@@ -249,7 +250,8 @@ fun ProgressTabs(
                     data = model.stats,
                     page = StatPage.valueOf(name),
                     startRange = StatRange.valueOf(statsRange),
-                    onBack = { statsPage = null }
+                    onBack = { statsPage = null },
+                    onShare = { shareCard = it }
                 )
             }
         }
