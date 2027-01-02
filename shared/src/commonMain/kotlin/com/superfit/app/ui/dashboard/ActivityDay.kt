@@ -42,6 +42,7 @@ object ActivityDay {
     }
 
     /** The local hours [workouts] started, for [showYesterday]. */
+    @OptIn(kotlin.time.ExperimentalTime::class)
     fun startHours(workouts: List<WorkoutView>, zone: TimeZone = TimeZone.currentSystemDefault()): List<Int> =
         workouts.map { Instant.fromEpochMilliseconds(it.startTime).toLocalDateTime(zone).hour }
 
