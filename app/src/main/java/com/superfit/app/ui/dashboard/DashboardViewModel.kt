@@ -596,20 +596,22 @@ class DashboardViewModel(
         initialValue = DashboardUiState.Loading
     )
 
-    /** Whether Activity still shows yesterday: re-checked each minute and when last night's sleep arrives. */
+    /** Whether Activity still shows yesterday: re-checked each minute and when last night's sleep or a workout arrives. */
     val showYesterday: StateFlow<Boolean> = combine(
         repository.getSleepFlow(openedOn.toString()),
         repository.getRecentSleepFlow(),
         repository.getWorkoutEntriesForDay(openedOn),
+        dashboardState,
         flow {
             while (true) {
                 emit(Unit)
                 kotlinx.coroutines.delay(60_000)
             }
         }
-    ) { night, recent, logged, _ ->
+    ) { night, recent, logged, current, _ ->
+        val importedHours = ActivityDay.startHours((current as? DashboardUiState.Success)?.importedWorkouts.orEmpty())
         LocalDate.now() == openedOn &&
-            com.superfit.app.ui.dashboard.ActivityDay.showYesterday(java.time.LocalTime.now().hour, openedOn.toKotlinLocalDate(), night, recent, logged.isNotEmpty())
+            ActivityDay.showYesterday(java.time.LocalTime.now().hour, openedOn.toKotlinLocalDate(), night, recent, logged.isNotEmpty(), importedHours)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
     private fun dayState(day: LocalDate): Flow<DashboardUiState> = combine(

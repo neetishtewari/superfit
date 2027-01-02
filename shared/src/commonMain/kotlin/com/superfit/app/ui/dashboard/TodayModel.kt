@@ -139,9 +139,16 @@ class TodayModel(
     val yesterdayState: StateFlow<DashboardUiState> =
         dayState(today.minus(1, DateTimeUnit.DAY)).stateIn(scope, SharingStarted.Eagerly, DashboardUiState.Loading)
 
-    /** Whether Activity still shows yesterday: re-checked each minute and when last night's sleep arrives. */
-    val showYesterday: StateFlow<Boolean> = combine(log.getSleepFlow(today.toString()), log.getRecentSleepFlow(), log.getWorkoutEntriesForDay(today), minuteTicks()) { night, recent, logged, _ ->
-        Now.today() == today && ActivityDay.showYesterday(Now.hour(), today, night, recent, logged.isNotEmpty())
+    /** Whether Activity still shows yesterday: re-checked each minute and when last night's sleep or a workout arrives. */
+    val showYesterday: StateFlow<Boolean> = combine(
+        log.getSleepFlow(today.toString()),
+        log.getRecentSleepFlow(),
+        log.getWorkoutEntriesForDay(today),
+        state,
+        minuteTicks()
+    ) { night, recent, logged, current, _ ->
+        val importedHours = ActivityDay.startHours((current as? DashboardUiState.Success)?.importedWorkouts.orEmpty())
+        Now.today() == today && ActivityDay.showYesterday(Now.hour(), today, night, recent, logged.isNotEmpty(), importedHours)
     }.stateIn(scope, SharingStarted.Eagerly, false)
 
     private fun minuteTicks(): Flow<Unit> = flow {
