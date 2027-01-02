@@ -22,6 +22,13 @@ class ActivityDayTest {
     }
 
     @Test
+    fun aMorningWorkoutFromTheWatchTurnsTheDayBeforeTheNightArrives() {
+        assertFalse(ActivityDay.showYesterday(hour = 10, today = today, todaysSleep = null, recentSleep = tracked, importedWorkoutHours = listOf(7)))
+        // A walk home after midnight doesn't.
+        assertTrue(ActivityDay.showYesterday(hour = 9, today = today, todaysSleep = null, recentSleep = tracked, importedWorkoutHours = listOf(0)))
+    }
+
+    @Test
     fun noOneStaysOnYesterdayPastMidday() {
         assertFalse(ActivityDay.showYesterday(hour = 12, today = today, todaysSleep = null, recentSleep = tracked))
         assertFalse(ActivityDay.showYesterday(hour = 23, today = today, todaysSleep = null, recentSleep = tracked))
